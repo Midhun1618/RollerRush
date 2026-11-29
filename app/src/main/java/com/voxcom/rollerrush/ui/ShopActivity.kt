@@ -1,30 +1,30 @@
 package com.voxcom.rollerrush.ui
 
-import android.content.Intent
 import android.animation.ObjectAnimator
+import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.os.Bundle
 import android.os.Build
+import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.TypedValue
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
+import androidx.recyclerview.widget.RecyclerView
 import com.voxcom.rollerrush.R
 import com.voxcom.rollerrush.RollerRushApp
 import com.voxcom.rollerrush.audio.GameSoundEffects
@@ -33,12 +33,14 @@ import com.voxcom.rollerrush.data.InventoryData
 import com.voxcom.rollerrush.data.PlayerData
 import com.voxcom.rollerrush.data.ShopCatalog
 import com.voxcom.rollerrush.data.ShopItem
-import com.voxcom.rollerrush.data.ShopItemType
 import com.voxcom.rollerrush.data.SkateRarity
 import com.voxcom.rollerrush.data.SkateStats
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
+import android.view.Gravity
+import android.widget.FrameLayout
 
 class ShopActivity : AppCompatActivity() {
 
@@ -46,12 +48,21 @@ class ShopActivity : AppCompatActivity() {
     private lateinit var inventory: InventoryData
     private lateinit var coinsLabel: TextView
     private lateinit var rubiesLabel: TextView
-    private lateinit var shopContent: LinearLayout
+    private lateinit var recycler: RecyclerView
+    private lateinit var carouselManager: CarouselLayoutManager
+
+    private val snapHelper = LinearSnapHelper()
+    private val adapter = SkateAdapter()
 
     private val sounds by lazy { GameSoundEffects(applicationContext) }
 
     private enum class Category { ALL, STARTER, PRO, APEX, MYTHIC }
+
     private var selectedCategory = Category.ALL
+
+    private var lastWidth = 0
+    private var lastHeight = 0
+    private var pendingInitialScroll = true
 
     // Some catalog items temporarily reuse similar existing skate artwork.
     private val drawableByItemId = mapOf(
@@ -79,15 +90,6 @@ class ShopActivity : AppCompatActivity() {
         "skate_infinity" to "skate_infinity"
     )
 
-    private data class CardReferences(
-        val image: ImageView,
-        val price: TextView,
-        val status: TextView,
-        val card: LinearLayout
-    )
-
-    private val cardViews = mutableMapOf<String, CardReferences>()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_shop)
@@ -98,7 +100,7 @@ class ShopActivity : AppCompatActivity() {
 
         coinsLabel = findViewById(R.id.tvShopCoins)
         rubiesLabel = findViewById(R.id.tvShopRubies)
-        shopContent = findViewById(R.id.shopContent)
+        recycler = findViewById(R.id.shopRecycler)
 
         findViewById<View>(R.id.btnShopBack).setOnClickListener { returnToHome() }
         findViewById<View>(R.id.btnAll).setOnClickListener { selectCategory(Category.ALL) }
@@ -107,10 +109,102 @@ class ShopActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnApex).setOnClickListener { selectCategory(Category.APEX) }
         findViewById<View>(R.id.btnMythic).setOnClickListener { selectCategory(Category.MYTHIC) }
 
-        buildSkateCollections()
+        setupCarousel()
         updateCurrency()
         updateCategoryButtons()
     }
+
+    // ---------------------------------------------------------------------
+    // Carousel
+    // ---------------------------------------------------------------------
+
+    private fun setupCarousel() {
+        carouselManager = CarouselLayoutManager(this)
+        recycler.layoutManager = carouselManager
+        recycler.adapter = adapter
+        recycler.itemAnimator = null
+        snapHelper.attachToRecyclerView(recycler)
+
+        // Re-measure card sizes whenever the available area changes
+        // (rotation, split-screen, different device sizes, etc.).
+        recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (recycler.width != lastWidth || recycler.height != lastHeight) {
+                recycler.post { applySizing() }
+            }
+        }
+
+        adapter.submit(itemsFor(selectedCategory))
+    }
+
+    private fun applySizing() {
+        val w = recycler.width
+        val h = recycler.height
+        if (w == 0 || h == 0) return
+
+        lastWidth = w
+        lastHeight = h
+
+        val margin = dp(8)
+
+        // Card width is limited by both the height and the width available.
+        val maxCardHeight = h - dp(8)
+        var cardW = min(
+            (maxCardHeight * CARD_ASPECT).toInt(),
+            (w * 0.46f).toInt()
+        ).coerceAtLeast(dp(110))
+        val cardH = min((cardW / CARD_ASPECT).toInt(), h)
+        cardW = (cardH * CARD_ASPECT).toInt()
+
+        val sidePadding = ((w - cardW) / 2 - margin).coerceAtLeast(0)
+        val verticalPadding = ((h - cardH) / 2).coerceAtLeast(0)
+
+        recycler.setPadding(sidePadding, verticalPadding, sidePadding, verticalPadding)
+        adapter.setSize(cardW, cardH, margin)
+
+        if (pendingInitialScroll) {
+            pendingInitialScroll = false
+            val equippedIndex = adapter.indexOfId(playerData.equippedSkateId).coerceAtLeast(0)
+            centerOnIndex(equippedIndex)
+        } else {
+            val current = currentCenterPosition().coerceAtLeast(0)
+            centerOnIndex(current)
+        }
+    }
+
+    private fun currentCenterPosition(): Int {
+        val view = snapHelper.findSnapView(carouselManager) ?: return RecyclerView.NO_POSITION
+        return recycler.getChildAdapterPosition(view)
+    }
+
+    private fun centerOnIndex(index: Int) {
+        if (adapter.itemCount == 0) return
+        carouselManager.scrollToPositionWithOffset(index.coerceIn(0, adapter.itemCount - 1), 0)
+        recycler.post {
+            val snapView = snapHelper.findSnapView(carouselManager) ?: return@post
+            val distance = snapHelper.calculateDistanceToFinalSnap(carouselManager, snapView)
+            if (distance != null && distance[0] != 0) {
+                recycler.scrollBy(distance[0], 0)
+            }
+            carouselManager.applyScale()
+        }
+    }
+
+    private fun centerOnView(view: View) {
+        val distance = snapHelper.calculateDistanceToFinalSnap(carouselManager, view) ?: return
+        if (distance[0] != 0) recycler.smoothScrollBy(distance[0], 0)
+    }
+
+    private fun itemsFor(category: Category): List<ShopItem> = when (category) {
+        Category.ALL -> ShopCatalog.allSkates()
+        Category.STARTER -> ShopCatalog.skatesByRarity(SkateRarity.SPEED)
+        Category.PRO -> ShopCatalog.skatesByRarity(SkateRarity.PRO)
+        Category.APEX -> ShopCatalog.skatesByRarity(SkateRarity.APEX)
+        Category.MYTHIC -> ShopCatalog.skatesByRarity(SkateRarity.MYTHIC)
+    }
+
+    // ---------------------------------------------------------------------
+    // Navigation / categories / currency
+    // ---------------------------------------------------------------------
 
     private fun returnToHome() {
         val intent = Intent(this, MainMenuActivity::class.java).apply {
@@ -123,8 +217,8 @@ class ShopActivity : AppCompatActivity() {
     private fun selectCategory(category: Category) {
         selectedCategory = category
         updateCategoryButtons()
-        buildSkateCollections()
-        findViewById<ScrollView>(R.id.shopScroll).scrollTo(0, 0)
+        adapter.submit(itemsFor(category))
+        centerOnIndex(0)
     }
 
     private fun updateCategoryButtons() {
@@ -151,429 +245,154 @@ class ShopActivity : AppCompatActivity() {
             .format(playerData.rushRubies)
     }
 
-    private fun buildSkateCollections() {
-        shopContent.removeAllViews()
-        cardViews.clear()
+    // ---------------------------------------------------------------------
+    // Adapter (uses res/layout/item_skate_card.xml)
+    // ---------------------------------------------------------------------
 
-        val screenWidth = resources.configuration.screenWidthDp
+    private inner class SkateAdapter : RecyclerView.Adapter<SkateAdapter.VH>() {
 
-        // Five cards on wider landscape screens, four on compact screens.
-        val columns = if (screenWidth >= 850) 5 else 4
+        private var list: List<ShopItem> = emptyList()
+        private var cardWidth = 0
+        private var cardHeight = 0
+        private var cardMargin = 0
 
-        val rarities = when (selectedCategory) {
-            Category.ALL -> listOf(
-                SkateRarity.MYTHIC,
-                SkateRarity.APEX,
-                SkateRarity.PRO,
-                SkateRarity.SPEED
-            )
-
-            Category.STARTER -> listOf(SkateRarity.SPEED)
-            Category.PRO -> listOf(SkateRarity.PRO)
-            Category.APEX -> listOf(SkateRarity.APEX)
-            Category.MYTHIC -> listOf(SkateRarity.MYTHIC)
+        inner class VH(view: View) : RecyclerView.ViewHolder(view) {
+            val card: View = view.findViewById(R.id.skateCard)
+            val artworkFrame: View = view.findViewById(R.id.skateArtworkFrame)
+            val image: ImageView = view.findViewById(R.id.skateImage)
+            val statusImage: ImageView = view.findViewById(R.id.ivStatus)
+            val overall: TextView = view.findViewById(R.id.tvOverall)
+            val rarity: TextView = view.findViewById(R.id.tvRarity)
+            val name: TextView = view.findViewById(R.id.tvSkateName)
+            val price: TextView = view.findViewById(R.id.tvSkatePrice)
+        }
+        fun submit(items: List<ShopItem>) {
+            list = items
+            notifyDataSetChanged()
         }
 
-        // Portrait collectible-card proportions.
-        val availableWidth = (screenWidth - 32).coerceAtLeast(480)
-        val estimatedCardWidth = availableWidth / columns
-        val cardHeight = (estimatedCardWidth * 1.48f)
-            .toInt()
-            .coerceIn(205, 250)
+        fun refresh() = notifyDataSetChanged()
 
-        rarities.forEach { rarity ->
-            val items = ShopCatalog.items.filter {
-                it.type == ShopItemType.SKATE && it.rarity == rarity
+        fun setSize(width: Int, height: Int, margin: Int) {
+            cardWidth = width
+            cardHeight = height
+            cardMargin = margin
+            notifyDataSetChanged()
+        }
+
+        fun indexOfId(id: String): Int = list.indexOfFirst { it.id == id }
+
+        override fun getItemCount(): Int = if (cardWidth == 0) 0 else list.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_skate_card, parent, false)
+            return VH(view)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val item = list[position]
+            val stats = SkateStats.forSkate(item.id)
+
+            // Card size is calculated in applySizing() so it adapts to the screen.
+            holder.itemView.layoutParams = RecyclerView.LayoutParams(cardWidth, cardHeight).apply {
+                marginStart = cardMargin
+                marginEnd = cardMargin
             }
 
-            if (items.isEmpty()) return@forEach
-
-            addCollectionHeading(rarity, items.size)
-
-            items.chunked(columns).forEach { rowItems ->
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.TOP
-                }
-
-                rowItems.forEach { item ->
-                    val params = LinearLayout.LayoutParams(
-                        0,
-                        dp(cardHeight),
-                        1f
-                    ).apply {
-                        marginStart = dp(4)
-                        marginEnd = dp(4)
-                    }
-
-                    row.addView(createSkateCard(item, cardHeight), params)
-                }
-
-                // Keep the same column widths in the final incomplete row.
-                repeat(columns - rowItems.size) {
-                    row.addView(
-                        View(this),
-                        LinearLayout.LayoutParams(0, dp(1), 1f).apply {
-                            marginStart = dp(4)
-                            marginEnd = dp(4)
-                        }
-                    )
-                }
-
-                shopContent.addView(
-                    row,
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = dp(10)
-                    }
-                )
-            }
-        }
-    }
-
-    private fun addCollectionHeading(rarity: SkateRarity, count: Int) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), dp(10), dp(3), dp(7))
-        }
-
-        val title = TextView(this).apply {
-            text = when (rarity) {
-                SkateRarity.SPEED -> "STARTER SERIES"
-                SkateRarity.PRO -> "PRO SERIES"
-                SkateRarity.APEX -> "APEX SERIES"
-                SkateRarity.MYTHIC -> "MYTHIC SERIES"
-            }
-            setTextColor(rarityColor(rarity))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val countLabel = TextView(this).apply {
-            text = "$count RIDES"
-            setTextColor(Color.rgb(178, 190, 207))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        }
-
-        row.addView(
-            title,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
-        row.addView(countLabel)
-
-        shopContent.addView(
-            row,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-    }
-
-    private fun createSkateCard(item: ShopItem, cardHeight: Int): View {
-        val stats = SkateStats.forSkate(item.id)
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(6), dp(6), dp(6), dp(7))
-            background = resourceDrawable("shop_item_card_bg")
-                ?: roundedBackground(
-                    Color.rgb(28, 42, 63),
-                    dp(14),
-                    Color.argb(100, 255, 255, 255)
-                )
-            elevation = dp(2).toFloat()
-            isClickable = true
-            isFocusable = true
-            contentDescription =
+            holder.card.contentDescription =
                 "${item.name}, overall ${stats.overallRating} out of 10"
-        }
 
-        val artworkFrame = FrameLayout(this).apply {
-            background = rarityCardBackground(item.rarity)
+            holder.artworkFrame.background = rarityCardBackground(item.rarity)
                 ?: roundedBackground(
                     Color.rgb(35, 55, 80),
                     dp(11),
                     rarityColor(item.rarity)
                 )
-        }
 
-        val image = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = item.name
-            setImageResource(skateDrawableResource(item))
-        }
+            holder.image.setImageResource(skateDrawableResource(item))
 
-        artworkFrame.addView(
-            image,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ).apply {
-                setMargins(dp(12), dp(7), dp(12), dp(7))
+            holder.overall.text = "${stats.overallRating}"
+            holder.rarity.text = rarityLabel(item.rarity)
+            holder.name.text = item.name.uppercase(Locale.getDefault())
+
+            val owned = inventory.owns(item.id)
+            val equipped = playerData.equippedSkateId == item.id
+            val levelLocked = !owned && playerData.level < item.unlockLevel
+            val locked = !owned && (levelLocked || item.price > 0)
+
+            // ---- Status image ----
+            // Locked: big lock centered over the skate, skate dimmed.
+            // Unlocked: small icon in the bottom corner so the skate stays visible.
+            val statusParams = holder.statusImage.layoutParams as FrameLayout.LayoutParams
+            if (locked) {
+                val size = (cardWidth * 0.40f).toInt()
+                statusParams.width = size
+                statusParams.height = size
+                statusParams.gravity = Gravity.CENTER
+                statusParams.setMargins(0, 0, 0, 0)
+                holder.statusImage.setImageResource(R.drawable.locked)
+                holder.image.alpha = if (levelLocked) 0.30f else 0.55f
+            } else {
+                val size = (cardWidth * 0.18f).toInt()
+                statusParams.width = size
+                statusParams.height = size
+                statusParams.gravity = Gravity.BOTTOM or Gravity.END
+                statusParams.setMargins(0, 0, dp(6), dp(6))
+                holder.statusImage.setImageResource(R.drawable.unlocked)
+                holder.image.alpha = 1f
             }
-        )
+            holder.statusImage.layoutParams = statusParams
 
-        val overallBadge = TextView(this).apply {
-            text = "${stats.overallRating}\nOVR"
-            setTextColor(Color.rgb(22, 30, 43))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = roundedBackground(
-                Color.rgb(255, 211, 75),
-                dp(10),
-                Color.rgb(255, 239, 170)
-            )
-            setLineSpacing(0f, 0.9f)
-        }
-
-        artworkFrame.addView(
-            overallBadge,
-            FrameLayout.LayoutParams(
-                dp(43),
-                dp(43),
-                Gravity.TOP or Gravity.START
-            ).apply {
-                setMargins(dp(7), dp(7), 0, 0)
+            // ---- Text line under the name ----
+            holder.price.text = when {
+                equipped -> "EQUIPPED"
+                owned -> "OWNED"
+                levelLocked -> "UNLOCKS AT LEVEL ${item.unlockLevel}"
+                item.price == 0 -> "FREE"
+                else -> String.format(Locale.US, "%,d COINS", item.price)
             }
-        )
 
-        val rarityBadge = TextView(this).apply {
-            text = rarityLabel(item.rarity)
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(7), dp(5), dp(7), dp(5))
-            background = roundedBackground(
-                Color.argb(205, 13, 22, 37),
-                dp(8),
-                Color.argb(120, 255, 255, 255)
+            holder.price.setTextColor(
+                when {
+                    equipped -> Color.rgb(255, 220, 105)
+                    owned -> Color.rgb(112, 238, 177)
+                    levelLocked -> Color.rgb(180, 190, 205)
+                    else -> Color.rgb(255, 211, 75)
+                }
             )
-        }
 
-        artworkFrame.addView(
-            rarityBadge,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply {
-                setMargins(0, dp(7), dp(7), 0)
+            holder.card.background = resourceDrawable(
+                if (equipped) "shop_equipped_item_card_bg" else "shop_item_card_bg"
+            ) ?: roundedBackground(
+                Color.rgb(28, 42, 63),
+                dp(14),
+                if (equipped) Color.rgb(255, 211, 75) else Color.argb(100, 255, 255, 255)
+            )
+
+            // Tap the centered card to open it; tap a side card to bring it to the center.
+            holder.itemView.setOnClickListener { view ->
+                val pos = holder.bindingAdapterPosition
+                if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
+
+                if (pos == currentCenterPosition()) {
+                    showProductDialog(list[pos])
+                } else {
+                    centerOnView(view)
+                }
             }
-        )
-
-        val artworkHeight = dp((cardHeight - 62).coerceAtLeast(130))
-
-        card.addView(
-            artworkFrame,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                artworkHeight
-            )
-        )
-
-        val name = TextView(this).apply {
-            text = item.name.uppercase(Locale.getDefault())
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(0, dp(8), 0, dp(2))
         }
-
-        card.addView(name)
-
-        // Keep the card clean. Detailed stats are displayed in the dialog.
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(7), 0, 0)
-        }
-
-        val price = TextView(this).apply {
-            setTextColor(Color.rgb(255, 211, 75))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-            typeface = Typeface.DEFAULT_BOLD
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-
-        val status = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = roundedBackground(
-                Color.argb(45, 255, 255, 255),
-                dp(8),
-                Color.argb(70, 255, 255, 255)
-            )
-            maxLines = 1
-        }
-
-        footer.addView(
-            price,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
-        footer.addView(status)
-        card.addView(footer)
-
-        cardViews[item.id] = CardReferences(image, price, status, card)
-
-        refreshCard(item)
-        card.setOnClickListener { showProductDialog(item) }
-
-        return card
     }
 
-    private fun addStatRow(
-        parent: LinearLayout,
-        label: String,
-        value: Int,
-        tint: Int,
-        compact: Boolean
-    ) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(if (compact) 3 else 5), 0, 0)
-        }
-
-        val labels = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val labelView = TextView(this).apply {
-            text = label
-            setTextColor(Color.rgb(205, 215, 229))
-            setTextSize(
-                TypedValue.COMPLEX_UNIT_SP,
-                if (compact) 9f else 12f
-            )
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val valueView = TextView(this).apply {
-            text = "$value/10"
-            setTextColor(Color.WHITE)
-            setTextSize(
-                TypedValue.COMPLEX_UNIT_SP,
-                if (compact) 9f else 12f
-            )
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.END
-        }
-
-        labels.addView(
-            labelView,
-            LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
-            )
-        )
-        labels.addView(valueView)
-        row.addView(labels)
-
-        val progress = ProgressBar(
-            this,
-            null,
-            android.R.attr.progressBarStyleHorizontal
-        ).apply {
-            isIndeterminate = false
-            max = 10
-            this.progress = value.coerceIn(0, 10)
-            progressTintList = ColorStateList.valueOf(tint)
-            progressBackgroundTintList =
-                ColorStateList.valueOf(Color.rgb(62, 76, 96))
-        }
-
-        row.addView(
-            progress,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(if (compact) 5 else 7)
-            ).apply {
-                topMargin = dp(2)
-            }
-        )
-
-        parent.addView(row)
-    }
-
-    private fun refreshCard(item: ShopItem) {
-        val refs = cardViews[item.id] ?: return
-
-        val owned = inventory.owns(item.id)
-        val equipped = playerData.equippedSkateId == item.id
-        val levelLocked = !owned && playerData.level < item.unlockLevel
-
-        refs.image.alpha = if (levelLocked) 0.38f else 1f
-        refs.card.alpha = if (levelLocked) 0.78f else 1f
-
-        refs.status.text = when {
-            equipped -> "EQUIPPED"
-            owned -> "OWNED"
-            levelLocked -> "LEVEL ${item.unlockLevel}"
-            item.price == 0 -> "FREE"
-            else -> "LOCKED"
-        }
-
-        refs.status.setTextColor(
-            when {
-                equipped -> Color.rgb(255, 220, 105)
-                owned -> Color.rgb(112, 238, 177)
-                levelLocked -> Color.rgb(180, 190, 205)
-                else -> Color.rgb(205, 215, 229)
-            }
-        )
-
-        refs.price.text = when {
-            equipped -> "READY TO ROLL"
-            owned -> "UNLOCKED"
-            levelLocked -> "UNLOCKS AT LEVEL ${item.unlockLevel}"
-            item.price == 0 -> "FREE"
-            else -> String.format(Locale.US, "%,d COINS", item.price)
-        }
-
-        refs.card.background = resourceDrawable(
-            if (equipped) "shop_equipped_item_card_bg" else "shop_item_card_bg"
-        ) ?: roundedBackground(
-            Color.rgb(28, 42, 63),
-            dp(14),
-            if (equipped) Color.rgb(255, 211, 75) else Color.argb(100, 255, 255, 255)
-        )
-    }
-
-    private fun refreshAllCards() {
-        ShopCatalog.items
-            .filter { it.type == ShopItemType.SKATE }
-            .forEach(::refreshCard)
-    }
+    // ---------------------------------------------------------------------
+    // Product dialog (overlay)
+    // ---------------------------------------------------------------------
 
     private fun showProductDialog(item: ShopItem) {
         val stats = SkateStats.forSkate(item.id)
 
         val infoOverlay = findViewById<ViewGroup>(R.id.skateinfo)
+        val skatePanel = findViewById<View>(R.id.linearLayout6)
         val infoName = findViewById<TextView>(R.id.InfoName)
         val infoDesc = findViewById<TextView>(R.id.InfoDesc)
         val infoImage = findViewById<ImageView>(R.id.skateImage)
@@ -590,17 +409,14 @@ class ShopActivity : AppCompatActivity() {
         val equipped = playerData.equippedSkateId == item.id
         val levelLocked = !owned && playerData.level < item.unlockLevel
 
-        // Skate information
         infoName.text = item.name.uppercase(Locale.getDefault())
         infoDesc.text = item.description
         infoImage.setImageResource(skateDrawableResource(item))
 
-        // Skate stats
         speedProgress.progress = stats.speedRating.coerceIn(0, 10) * 10
         jumpProgress.progress = stats.jumpRating.coerceIn(0, 10) * 10
         controlProgress.progress = stats.controlRating.coerceIn(0, 10) * 10
 
-        // Price / status
         infoPrice.text = when {
             equipped -> "EQUIPPED"
             owned -> "OWNED"
@@ -609,7 +425,6 @@ class ShopActivity : AppCompatActivity() {
             else -> String.format(Locale.US, "%,d", item.price)
         }
 
-        // Action button state
         actionButton.text = when {
             equipped -> "EQUIPPED"
             owned -> "EQUIP"
@@ -617,30 +432,16 @@ class ShopActivity : AppCompatActivity() {
             item.price == 0 -> "CLAIM"
             else -> "BUY"
         }
-
         actionButton.isEnabled = !equipped && !levelLocked
 
-        // Show custom overlay
         infoOverlay.visibility = View.VISIBLE
 
-        closeButton.setOnClickListener {
-            hideSkateInfo()
-        }
-
-        // Close by tapping the outside overlay
-        infoOverlay.setOnClickListener {
-            hideSkateInfo()
-        }
-
-        // Prevent taps inside the skate panel from closing the overlay
-        val skatePanel = infoOverlay.getChildAt(1)
-
-        skatePanel.setOnClickListener {
-            // Intentionally empty
-        }
+        closeButton.setOnClickListener { hideSkateInfo() }
+        infoOverlay.setOnClickListener { hideSkateInfo() }
+        // Taps inside the panel must not close the overlay.
+        skatePanel.setOnClickListener { }
 
         actionButton.setOnClickListener {
-
             if (!inventory.owns(item.id)) {
 
                 if (playerData.level < item.unlockLevel) {
@@ -670,12 +471,10 @@ class ShopActivity : AppCompatActivity() {
                 sounds.playSkatePurchased()
             }
 
-            // Equip the selected skate
             playerData.equippedSkateId = item.id
 
             updateCurrency()
-            refreshAllCards()
-
+            adapter.refresh()
             hideSkateInfo()
         }
     }
@@ -705,19 +504,13 @@ class ShopActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator
             vibrator?.vibrate(
-                VibrationEffect.createOneShot(
-                    durationMs,
-                    VibrationEffect.DEFAULT_AMPLITUDE
-                )
+                VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
             )
         } else {
             val vibrator = getSystemService(Vibrator::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator?.vibrate(
-                    VibrationEffect.createOneShot(
-                        durationMs,
-                        VibrationEffect.DEFAULT_AMPLITUDE
-                    )
+                    VibrationEffect.createOneShot(durationMs, VibrationEffect.DEFAULT_AMPLITUDE)
                 )
             } else {
                 vibrator?.vibrate(durationMs)
@@ -728,15 +521,22 @@ class ShopActivity : AppCompatActivity() {
     private fun hideSkateInfo() {
         findViewById<View>(R.id.skateinfo).visibility = View.GONE
     }
+
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         val skateInfo = findViewById<View>(R.id.skateinfo)
 
         if (skateInfo.visibility == View.VISIBLE) {
             hideSkateInfo()
         } else {
+            @Suppress("DEPRECATION")
             super.onBackPressed()
         }
     }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
 
     private fun skateDrawableResource(item: ShopItem): Int {
         val name = drawableByItemId[item.id]
@@ -744,12 +544,7 @@ class ShopActivity : AppCompatActivity() {
                 .substringAfterLast('/')
                 .substringBeforeLast('.')
 
-        val id = resources.getIdentifier(
-            name,
-            "drawable",
-            packageName
-        )
-
+        val id = resources.getIdentifier(name, "drawable", packageName)
         return if (id != 0) id else R.drawable.skate1
     }
 
@@ -760,22 +555,12 @@ class ShopActivity : AppCompatActivity() {
             SkateRarity.APEX -> "apex_card_bg"
             SkateRarity.MYTHIC -> "mythic_card_bg"
         }
-
         return resourceDrawable(name)
     }
 
     private fun resourceDrawable(name: String): Drawable? {
-        val id = resources.getIdentifier(
-            name,
-            "drawable",
-            packageName
-        )
-
-        return if (id != 0) {
-            AppCompatResources.getDrawable(this, id)
-        } else {
-            null
-        }
+        val id = resources.getIdentifier(name, "drawable", packageName)
+        return if (id != 0) AppCompatResources.getDrawable(this, id) else null
     }
 
     private fun rarityLabel(rarity: SkateRarity): String = when (rarity) {
@@ -808,12 +593,16 @@ class ShopActivity : AppCompatActivity() {
         resources.displayMetrics
     ).toInt()
 
+    // ---------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------
+
     override fun onResume() {
         super.onResume()
 
         if (::playerData.isInitialized) {
             updateCurrency()
-            refreshAllCards()
+            adapter.refresh()
         }
     }
 
@@ -825,5 +614,52 @@ class ShopActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         (application as RollerRushApp).bgmManager.playLobby()
+    }
+
+    private companion object {
+        /** Card width / height. */
+        const val CARD_ASPECT = 0.70f
+    }
+}
+
+/**
+ * Horizontal layout manager that scales and fades each card based on how far
+ * it is from the center of the list, so the centered (selected) card is the biggest.
+ */
+private class CarouselLayoutManager(context: Context) :
+    LinearLayoutManager(context, HORIZONTAL, false) {
+
+    private val minScale = 0.76f
+    private val minAlpha = 0.55f
+
+    override fun onLayoutCompleted(state: RecyclerView.State?) {
+        super.onLayoutCompleted(state)
+        applyScale()
+    }
+
+    override fun scrollHorizontallyBy(
+        dx: Int,
+        recycler: RecyclerView.Recycler?,
+        state: RecyclerView.State?
+    ): Int {
+        val scrolled = super.scrollHorizontallyBy(dx, recycler, state)
+        applyScale()
+        return scrolled
+    }
+
+    fun applyScale() {
+        val center = width / 2f
+
+        for (i in 0 until childCount) {
+            val child = getChildAt(i) ?: continue
+            val childCenter = (getDecoratedLeft(child) + getDecoratedRight(child)) / 2f
+            val fraction = (abs(center - childCenter) / child.width.coerceAtLeast(1).toFloat())
+                .coerceIn(0f, 1f)
+
+            val scale = 1f - (1f - minScale) * fraction
+            child.scaleX = scale
+            child.scaleY = scale
+            child.alpha = 1f - (1f - minAlpha) * fraction
+        }
     }
 }

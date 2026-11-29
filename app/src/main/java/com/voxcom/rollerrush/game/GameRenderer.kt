@@ -862,79 +862,192 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         }
     }
 
+
     private fun drawRoadsideScenery(
         canvas: Canvas,
         scroll: Float,
         left: Float,
         right: Float
     ) {
-        // Each placement repeats in world space, independently of gameplay.
-        // The ground is drawn afterward, covering the lower part of scenery.
+        // ------------------------------------------------------------
+        // 1. CONTINUOUS REAR FENCE
+        // ------------------------------------------------------------
+        // The fence is tiled in world coordinates to avoid flickering.
+
+        val fenceW = 160f
+        val fenceH = 52f
+
+        var fenceX = floor((left + scroll) / fenceW) * fenceW - scroll
+
+        while (fenceX < right) {
+            dst.set(
+                fenceX,
+                Constants.GROUND_Y - fenceH,
+                fenceX + fenceW + 1f,
+                Constants.GROUND_Y
+            )
+
+            canvas.drawBitmap(
+                assets.roadsideFence,
+                null,
+                dst,
+                bmpPaint
+            )
+
+            fenceX += fenceW
+        }
+
+        // ------------------------------------------------------------
+        // 2. ROADSIDES: SHRUBS, TREES AND EXISTING PROPS
+        // ------------------------------------------------------------
 
         val spacing = 220f
+
         var worldX = floor((left + scroll) / spacing) * spacing
 
         while (worldX < right + scroll) {
+
             val screenX = worldX - scroll
 
-            // Deterministic pattern: no random allocation during rendering.
-            val index = (floor(worldX / spacing).toInt() % 12 + 12) % 12
+            val index = (
+                    floor(worldX / spacing).toInt() % 16 + 16
+                    ) % 16
 
             when (index) {
-                0, 1, 2, 3 -> {
+
+                // Shrub clusters
+                2, 3, 6, 10, 11, 14 -> {
+
+                    val shrubW = if (index % 2 == 0) 65f else 82f
+                    val shrubH = if (index % 3 == 0) 46f else 42f
+
                     dst.set(
-                        screenX,
-                        Constants.GROUND_Y - 68f,
-                        screenX + 150f,
+                        screenX + 12f,
+                        Constants.GROUND_Y - shrubH,
+                        screenX + 12f + shrubW,
                         Constants.GROUND_Y
                     )
-                    canvas.drawBitmap(assets.roadsideDamagedGrill, null, dst, bmpPaint)
+
+                    canvas.drawBitmap(
+                        assets.roadsideShrub,
+                        null,
+                        dst,
+                        bmpPaint
+                    )
                 }
 
+                // Occasional trees
+                7, 15 -> {
+
+                    dst.set(
+                        screenX - 8f,
+                        Constants.GROUND_Y - 150f,
+                        screenX + 100f,
+                        Constants.GROUND_Y
+                    )
+
+                    canvas.drawBitmap(
+                        assets.roadsideTree,
+                        null,
+                        dst,
+                        bmpPaint
+                    )
+                }
+
+                // Existing roadside grill
                 4 -> {
+
                     dst.set(
                         screenX,
                         Constants.GROUND_Y - 58f,
                         screenX + 115f,
                         Constants.GROUND_Y
                     )
-                    canvas.drawBitmap(assets.roadsideGrill, null, dst, bmpPaint)
+
+                    canvas.drawBitmap(
+                        assets.roadsideGrill,
+                        null,
+                        dst,
+                        bmpPaint
+                    )
                 }
 
-                5, 9 -> {
+                // Damaged grill
+                8 -> {
+
                     dst.set(
                         screenX,
-                        Constants.GROUND_Y - 42f,
-                        screenX + 55f,
+                        Constants.GROUND_Y - 68f,
+                        screenX + 150f,
                         Constants.GROUND_Y
                     )
-                    canvas.drawBitmap(assets.roadsideShrub, null, dst, bmpPaint)
-                }
 
-                6, 10 -> {
-                    dst.set(
-                        screenX,
-                        Constants.GROUND_Y - 46f,
-                        screenX + 62f,
-                        Constants.GROUND_Y
+                    canvas.drawBitmap(
+                        assets.roadsideDamagedGrill,
+                        null,
+                        dst,
+                        bmpPaint
                     )
-                    canvas.drawBitmap(assets.roadsideOldGrill, null, dst, bmpPaint)
                 }
 
-                7 -> {
+                // Existing shop prop
+                12 -> {
+
                     dst.set(
                         screenX,
                         Constants.GROUND_Y - 112f,
                         screenX + 150f,
                         Constants.GROUND_Y
                     )
-                    canvas.drawBitmap(assets.roadsideShop, null, dst, bmpPaint)
+
+                    canvas.drawBitmap(
+                        assets.roadsideShop,
+                        null,
+                        dst,
+                        bmpPaint
+                    )
                 }
             }
 
             worldX += spacing
         }
+
+        // ------------------------------------------------------------
+        // 3. OCCASIONAL FOREGROUND FENCE
+        // ------------------------------------------------------------
+        // Selected segments are drawn over shrubs for depth.
+
+        var foregroundX =
+            floor((left + scroll) / 640f) * 640f - scroll
+
+        while (foregroundX < right) {
+
+            val worldIndex =
+                floor((foregroundX + scroll) / 640f).toInt()
+
+            val phase = (worldIndex % 5 + 5) % 5
+
+            if (phase == 1 || phase == 3) {
+
+                dst.set(
+                    foregroundX + 28f,
+                    Constants.GROUND_Y - 48f,
+                    foregroundX + 128f,
+                    Constants.GROUND_Y
+                )
+
+                canvas.drawBitmap(
+                    assets.roadsideFence,
+                    null,
+                    dst,
+                    bmpPaint
+                )
+            }
+
+            foregroundX += 640f
+        }
     }
+
     // ------------------------------------------------------------
 // AMBIENT PIGEONS
 // ------------------------------------------------------------

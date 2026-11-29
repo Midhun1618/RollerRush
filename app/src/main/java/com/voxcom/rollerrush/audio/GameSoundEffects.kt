@@ -74,6 +74,10 @@ class GameSoundEffects(context: Context) {
 
         soundBySkate["skate_volt"] =
             soundPool.load(appContext, R.raw.booster_volt, 1)
+        soundBySkate["skate_pixel_pop"] =
+            soundPool.load(appContext, R.raw.booster_pixel, 1)
+        soundBySkate["skate_void_reaper"] =
+            soundPool.load(appContext, R.raw.booster_void_reaper, 1)
     }
 
     private fun play(soundId: Int) {

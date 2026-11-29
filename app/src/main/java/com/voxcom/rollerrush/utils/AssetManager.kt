@@ -69,6 +69,11 @@ class AssetManager(private val context: Context) {
         private set
     lateinit var pigeonIdleFrames: Array<Bitmap>
         private set
+    lateinit var roadsideFence: Bitmap
+        private set
+
+    lateinit var roadsideTree: Bitmap
+        private set
 
     lateinit var pigeonFlyingFrames: Array<Bitmap>
         private set
@@ -218,6 +223,18 @@ class AssetManager(private val context: Context) {
             "background/roadside/shrub1.webp",
             (62f * Constants.BITMAP_SCALE).toInt(),
             (46f * Constants.BITMAP_SCALE).toInt()
+        ) { _, _, _ -> }
+
+        roadsideFence = make(
+            "background/roadside/wooden_fence3.webp",
+            (160f * Constants.BITMAP_SCALE).toInt(),
+            (52f * Constants.BITMAP_SCALE).toInt()
+        ) { _, _, _ -> }
+
+        roadsideTree = make(
+            "background/roadside/tree1.webp",
+            (100f * Constants.BITMAP_SCALE).toInt(),
+            (150f * Constants.BITMAP_SCALE).toInt()
         ) { _, _, _ -> }
 
         roadsideShop = make(

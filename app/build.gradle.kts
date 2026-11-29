@@ -45,4 +45,5 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-database")
     implementation("com.google.android.gms:play-services-ads:25.0.0")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
 }
