@@ -78,6 +78,8 @@ class AssetManager(private val context: Context) {
     lateinit var pigeonFlyingFrames: Array<Bitmap>
         private set
     private lateinit var speedBoostEffectFrames: Array<Bitmap>
+    lateinit var closeCallBitmap: Bitmap
+        private set
 
     private var speedBoostEffectLoaded = false
 
@@ -166,10 +168,16 @@ class AssetManager(private val context: Context) {
             canvas.drawPath(highlight, highlightPaint)
         }
 
+        closeCallBitmap = make(
+            "effects/too_close_tag.webp",
+            (240f * Constants.BITMAP_SCALE).toInt(),
+            (135f * Constants.BITMAP_SCALE).toInt()
+        ) { _, _, _ -> }
+
         landingSmokeBitmap = make(
             "effects/dust_cloud.png",
-            128,
-            128
+            135,
+            135
         ) { _, _, _ -> }
 
         mysteryBubbleBitmap = make(
@@ -233,7 +241,7 @@ class AssetManager(private val context: Context) {
 
         roadsideTree = make(
             "background/roadside/tree1.webp",
-            (100f * Constants.BITMAP_SCALE).toInt(),
+            (250f * Constants.BITMAP_SCALE).toInt(),
             (150f * Constants.BITMAP_SCALE).toInt()
         ) { _, _, _ -> }
 
@@ -584,6 +592,9 @@ class AssetManager(private val context: Context) {
                     it.recycle()
                 }
             }
+        }
+        if (::closeCallBitmap.isInitialized && !closeCallBitmap.isRecycled) {
+            closeCallBitmap.recycle()
         }
 
         loaded = false

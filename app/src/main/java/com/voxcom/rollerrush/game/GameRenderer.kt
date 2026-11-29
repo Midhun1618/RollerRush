@@ -14,10 +14,7 @@ import com.voxcom.rollerrush.utils.AssetManager
 import com.voxcom.rollerrush.utils.Constants
 import kotlin.math.floor
 
-/**
- * Draws one frame from the GameWorld state. Everything it needs (Paints, Rects, StringBuilder)
- * is allocated once here; render() itself allocates nothing and decodes nothing.
- */
+
 class GameRenderer(private val assets: AssetManager, private val prefs: GamePreferences) {
 
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -122,6 +119,20 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             isFilterBitmap = true
         }
+    // CLOSE CALL POPUP
+    private val closeCallPaint = Paint(
+        Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+    )
+
+    private val closeCallTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        setShadowLayer(5f, 0f, 3f, Color.BLACK)
+    }
+
+    private val closeCallDst = RectF()
+
 
     private val dustBitmapRect = RectF()
 
@@ -478,9 +489,14 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
                 bmpPaint
             )
         }
+
         canvas.restore()
+
         // HUD must remain in screen space.
         drawHud(canvas, world, camera)
+
+        // Close-call reward popup, also in screen space.
+        drawCloseCallPopup(canvas, world, camera)
     }
     private val pigeonFlightSequence = intArrayOf(
         0, 1, 2, 3, 2
@@ -1094,5 +1110,78 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         }
 
         bmpPaint.alpha = 255
+    }
+    private fun drawCloseCallPopup(
+        canvas: Canvas,
+        world: GameWorld,
+        camera: Camera
+    ) {
+        if (!world.closeCallPopupActive) return
+
+        val remaining = world.closeCallPopupTimer
+        val duration = 1.35f
+        val elapsed = duration - remaining
+
+        // Fast pop-in with a small overshoot.
+        val scale = when {
+            elapsed < 0.18f -> {
+                val t = (elapsed / 0.18f).coerceIn(0f, 1f)
+                0.65f + 0.45f * t
+            }
+
+            elapsed < 0.25f -> {
+                val t = ((elapsed - 0.18f) / 0.07f).coerceIn(0f, 1f)
+                1.10f - 0.10f * t
+            }
+
+            else -> 1f
+        }
+
+        // Fade during the final part of the animation.
+        val fade = if (remaining < 0.45f) {
+            (remaining / 0.45f).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+
+        val alpha = (255f * fade).toInt().coerceIn(0, 255)
+
+        closeCallPaint.alpha = alpha
+        closeCallTextPaint.alpha = alpha
+
+        val screenW = camera.screenWidth
+        val screenH = camera.screenHeight
+
+        val centerX = screenW * 0.5f
+        val centerY = screenH * 0.38f
+
+        val imageW = screenH * 0.46f * scale
+        val imageH = screenH * 0.30f * scale
+
+        closeCallDst.set(
+            centerX - imageW / 2f,
+            centerY - imageH / 2f,
+            centerX + imageW / 2f,
+            centerY + imageH / 2f
+        )
+
+        canvas.drawBitmap(
+            assets.closeCallBitmap,
+            null,
+            closeCallDst,
+            closeCallPaint
+        )
+
+        closeCallTextPaint.textSize = screenH * 0.055f * scale
+
+        canvas.drawText(
+            "+25 COINS",
+            centerX,
+            centerY + imageH * 0.55f,
+            closeCallTextPaint
+        )
+
+        closeCallPaint.alpha = 255
+        closeCallTextPaint.alpha = 255
     }
 }

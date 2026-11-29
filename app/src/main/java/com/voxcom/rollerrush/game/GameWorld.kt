@@ -179,6 +179,21 @@ class GameWorld(
         false
 
     // ------------------------------------------------------------
+    // CLOSE CALL REWARD
+    // ------------------------------------------------------------
+
+    var closeCallPopupTimer = 0f
+        private set
+
+    var closeCallPopupActive = false
+        private set
+
+    var closeCallReward = 25
+        private set
+
+    private val closeCallPopupDuration = 1.35f
+
+    // ------------------------------------------------------------
     // SPEED BOOST
     // ------------------------------------------------------------
 
@@ -301,8 +316,10 @@ class GameWorld(
         // drawn for a frame before the first intro update.
         animator.updateIntro(0f, 0f)
 
-        state =
-            GameState.INTRO
+        state = GameState.INTRO
+
+        closeCallPopupActive = false
+        closeCallPopupTimer = 0f
     }
 
     @Synchronized
@@ -1000,6 +1017,17 @@ class GameWorld(
             gameOverTimer = 0f
         }
 
+        // --------------------------------------------------------
+        // CLOSE CALL DETECTION
+        // --------------------------------------------------------
+
+        if (state == GameState.PLAYING) {
+            checkCloseCalls()
+        }
+
+        updateCloseCallPopup(simDt)
+
+
         if (mysteryBubble.active) {
             mysteryBubble.update(simDt, worldSpeed)
 
@@ -1084,6 +1112,79 @@ class GameWorld(
 
             eventFired =
                 true
+        }
+    }
+
+    private fun triggerCloseCall() {
+        coinSystem.awardBonus(closeCallReward)
+
+        closeCallPopupActive = true
+        closeCallPopupTimer = closeCallPopupDuration
+    }
+
+    private fun updateCloseCallPopup(dt: Float) {
+        if (!closeCallPopupActive) return
+
+        closeCallPopupTimer -= dt
+
+        if (closeCallPopupTimer <= 0f) {
+            closeCallPopupTimer = 0f
+            closeCallPopupActive = false
+        }
+    }
+
+    private fun checkCloseCalls() {
+
+        for (obstacle in obstacles) {
+
+            if (!obstacle.active || obstacle.closeCallProcessed) continue
+
+            // Only evaluate once the obstacle has passed the skater.
+            if (obstacle.x + obstacle.width >= player.x) continue
+
+            obstacle.markCloseCallProcessed()
+
+            val playerLeft = minOf(
+                player.bodyHitbox.left,
+                player.feetHitbox.left
+            )
+
+            val playerRight = maxOf(
+                player.bodyHitbox.right,
+                player.feetHitbox.right
+            )
+
+            val playerTop = minOf(
+                player.bodyHitbox.top,
+                player.feetHitbox.top
+            )
+
+            val playerBottom = maxOf(
+                player.bodyHitbox.bottom,
+                player.feetHitbox.bottom
+            )
+
+            val obs = obstacle.hitbox
+
+            val horizontalGap = when {
+                obs.right < playerLeft -> playerLeft - obs.right
+                obs.left > playerRight -> obs.left - playerRight
+                else -> 0f
+            }
+
+            val verticalGap = when {
+                obs.bottom < playerTop -> playerTop - obs.bottom
+                obs.top > playerBottom -> obs.top - playerBottom
+                else -> 0f
+            }
+
+            val closeEnough =
+                (horizontalGap in 1f..38f && verticalGap == 0f) ||
+                        (verticalGap in 1f..42f && horizontalGap == 0f)
+
+            if (closeEnough && !player.crashed) {
+                triggerCloseCall()
+            }
         }
     }
 

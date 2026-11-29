@@ -1,3 +1,4 @@
+
 package com.voxcom.rollerrush.systems
 
 import com.voxcom.rollerrush.entities.Coin
@@ -19,13 +20,19 @@ class CoinSystem(
         runCoins = 0
     }
 
+    fun awardBonus(amount: Int) {
+        if (amount <= 0) return
+
+        runCoins += amount
+        coinSoundManager.playCoin()
+    }
+
     fun update(coins: List<Coin>, player: Player) {
         for (i in 0 until coins.size) {
             val c = coins[i]
 
             if (!c.active) continue
 
-            // Pickup radius is smaller than the drawn coin so pickups feel precise.
             if (
                 CollisionSystem.playerTouchesCircle(
                     player,

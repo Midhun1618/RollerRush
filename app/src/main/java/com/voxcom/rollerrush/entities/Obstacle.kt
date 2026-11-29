@@ -25,6 +25,8 @@ class Obstacle : GameEntity() {
     val hitbox = RectF()
 
     private var t = 0f
+    var closeCallProcessed = false
+        private set
 
     // Separate collision state from visibility/activity.
     var collisionEnabled = true
@@ -77,9 +79,11 @@ class Obstacle : GameEntity() {
         rotationDegrees = 0f
         active = true
         collisionEnabled = true
+        closeCallProcessed = false
 
         refreshBoxes()
     }
+
 
     override fun update(dt: Float, worldSpeed: Float) {
         when (type) {
@@ -112,6 +116,9 @@ class Obstacle : GameEntity() {
         }
 
         refreshBoxes()
+    }
+    fun markCloseCallProcessed() {
+        closeCallProcessed = true
     }
 
     private fun refreshBoxes() {
