@@ -32,7 +32,7 @@ object ShopCatalog {
         // STARTER / SPEED SERIES
         ShopItem(
             "skate_basic", "Red Street", 0, ShopItemType.SKATE,
-            "skate1.png",
+            "skate1.webp",
             particleName = "particle_redstreet.png",
             description = "Your original street setup.",
             rarity = SkateRarity.SPEED,
@@ -40,7 +40,7 @@ object ShopCatalog {
         ),
         ShopItem(
             "skate_ice", "Ice Glide", 500, ShopItemType.SKATE,
-            "skate2.png",
+            "skate2.webp",
             particleName = "particle_ice.png",
             description = "Smooth and cold.",
             rarity = SkateRarity.SPEED,
@@ -74,7 +74,7 @@ object ShopCatalog {
         // PRO SERIES
         ShopItem(
             "skate_aero", "Aero Blue", 5200, ShopItemType.SKATE,
-            "skate3.png",
+            "skate3.webp",
             particleName = "particle_aero.png",
             description = "Lightweight racing setup.",
             rarity = SkateRarity.PRO,
@@ -140,7 +140,7 @@ object ShopCatalog {
         ),
         ShopItem(
             "skate_inferno", "Inferno", 400, ShopItemType.SKATE,
-            "skate4.png",
+            "skate4.webp",
             particleName = "particle_inferno.png",
             description = "Built for aggressive runs.",
             rarity = SkateRarity.APEX,
