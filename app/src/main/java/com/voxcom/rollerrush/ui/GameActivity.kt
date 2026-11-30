@@ -5,6 +5,8 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Intent
 import android.os.Bundle
+import android.os.CountDownTimer
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -54,6 +56,11 @@ class GameActivity : BaseActivity(), GameView.Listener {
     private var reviveBalanceView: TextView? = null
     private var reviveActionButton: Button? = null
     private var reviveAdButton: Button? = null
+    private var reviveCountdownView: TextView? = null
+    private var reviveCountdownTimer: CountDownTimer? = null
+    private var reviveCountdownEndAt = 0L
+    private var reviveCountdownRemaining = REVIVE_COUNTDOWN_DURATION
+
     private var reviveCost = 1
     private var reviveAdLoading = false
 
@@ -181,6 +188,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
     private fun showReviveDialog(cost: Int, balance: Int) {
         if (isFinishing || isDestroyed || reviveDialog?.isShowing == true) return
 
+        cancelReviveCountdown(reset = true)
         reviveCost = cost
         reviveAdLoading = false
         hideBoosterAlert()
@@ -233,11 +241,14 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
         reviveAdButton = adButton
 
-        val endRunButton = Button(this).apply {
-            text = "END RUN"
-            textSize = 13f
-            setOnClickListener { declineReviveAndEndRun() }
+        val countdownView = TextView(this).apply {
+            text = "GAME OVER IN 8s"
+            textSize = 14f
+            setTextColor(Color.rgb(255, 95, 95))
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
         }
+        reviveCountdownView = countdownView
 
         fun addAction(view: View) {
             panel.addView(
@@ -254,7 +265,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
         panel.addView(balanceView)
         addAction(reviveButton)
         addAction(adButton)
-        addAction(endRunButton)
+        addAction(countdownView)
 
         reviveDialog = Dialog(this).apply {
             setContentView(panel)
@@ -268,6 +279,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
 
         refreshReviveDialog()
+        startReviveCountdown()
     }
 
     private fun refreshReviveDialog() {
@@ -286,6 +298,108 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Revive countdown
+    // -------------------------------------------------------------------------
+
+    private fun startReviveCountdown(
+        durationMillis: Long = REVIVE_COUNTDOWN_DURATION
+    ) {
+        cancelReviveCountdown()
+
+        if (
+            reviveDialog?.isShowing != true ||
+            reviveAdLoading ||
+            isFinishing ||
+            isDestroyed
+        ) {
+            return
+        }
+
+        reviveCountdownRemaining = durationMillis.coerceAtLeast(0L)
+
+        if (reviveCountdownRemaining <= 0L) {
+            declineReviveAndEndRun()
+            return
+        }
+
+        reviveCountdownEndAt =
+            SystemClock.elapsedRealtime() + reviveCountdownRemaining
+
+        reviveCountdownTimer = object : CountDownTimer(
+            reviveCountdownRemaining,
+            100L
+        ) {
+            override fun onTick(millisUntilFinished: Long) {
+                reviveCountdownRemaining = millisUntilFinished
+
+                val seconds = (
+                        (millisUntilFinished + 999L) / 1000L
+                        ).toInt()
+
+                reviveCountdownView?.text = "GAME OVER IN ${seconds}s"
+            }
+
+            override fun onFinish() {
+                reviveCountdownTimer = null
+                reviveCountdownEndAt = 0L
+                reviveCountdownRemaining = 0L
+
+                if (
+                    reviveDialog?.isShowing == true &&
+                    !reviveAdLoading &&
+                    !isFinishing &&
+                    !isDestroyed
+                ) {
+                    declineReviveAndEndRun()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * Stops the countdown while preserving the time remaining.
+     * Used while a rewarded ad is loading or being displayed.
+     */
+    private fun pauseReviveCountdown() {
+        val timer = reviveCountdownTimer ?: return
+
+        reviveCountdownRemaining = (
+                reviveCountdownEndAt - SystemClock.elapsedRealtime()
+                ).coerceAtLeast(0L)
+
+        timer.cancel()
+        reviveCountdownTimer = null
+        reviveCountdownEndAt = 0L
+    }
+
+    private fun resumeReviveCountdown() {
+        if (
+            reviveDialog?.isShowing != true ||
+            reviveAdLoading ||
+            isFinishing ||
+            isDestroyed
+        ) {
+            return
+        }
+
+        if (reviveCountdownRemaining <= 0L) {
+            declineReviveAndEndRun()
+        } else {
+            startReviveCountdown(reviveCountdownRemaining)
+        }
+    }
+
+    private fun cancelReviveCountdown(reset: Boolean = false) {
+        reviveCountdownTimer?.cancel()
+        reviveCountdownTimer = null
+        reviveCountdownEndAt = 0L
+
+        if (reset) {
+            reviveCountdownRemaining = REVIVE_COUNTDOWN_DURATION
+        }
+    }
+
     private fun purchaseRevive() {
         // Payment runs inside GameWorld's synchronized revive operation.
         // No Ruby is spent if the revive state is no longer valid or the
@@ -299,24 +413,34 @@ class GameActivity : BaseActivity(), GameView.Listener {
             return
         }
 
+        cancelReviveCountdown(reset = true)
         reviveDialog?.dismiss()
         reviveDialog = null
         reviveBalanceView = null
         reviveActionButton = null
         reviveAdButton = null
+        reviveCountdownView = null
     }
 
     private fun declineReviveAndEndRun() {
+        cancelReviveCountdown(reset = true)
+
         reviveDialog?.dismiss()
         reviveDialog = null
         reviveBalanceView = null
         reviveActionButton = null
         reviveAdButton = null
+        reviveCountdownView = null
+
         gameView.declineRevive()
     }
 
     private fun loadReviveRewardedAd() {
         if (reviveAdLoading || reviveDialog?.isShowing != true) return
+
+        // Do not let the revive timeout expire while the ad is loading
+        // or while the user is watching the rewarded ad.
+        pauseReviveCountdown()
 
         reviveAdLoading = true
         refreshReviveDialog()
@@ -339,6 +463,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
                             reviveAdLoading = false
                             runOnUiThread {
                                 refreshReviveDialog()
+                                resumeReviveCountdown()
                             }
                         }
 
@@ -346,6 +471,8 @@ class GameActivity : BaseActivity(), GameView.Listener {
                             reviveAdLoading = false
                             runOnUiThread {
                                 refreshReviveDialog()
+                                resumeReviveCountdown()
+
                                 if (!isFinishing && !isDestroyed) {
                                     RollerRushNotification.show(
                                         this@GameActivity,
@@ -380,6 +507,8 @@ class GameActivity : BaseActivity(), GameView.Listener {
                     reviveAdLoading = false
                     runOnUiThread {
                         refreshReviveDialog()
+                        resumeReviveCountdown()
+
                         if (!isFinishing && !isDestroyed) {
                             RollerRushNotification.show(
                                 this@GameActivity,
@@ -567,6 +696,8 @@ class GameActivity : BaseActivity(), GameView.Listener {
     }
 
     override fun onDestroy() {
+        cancelReviveCountdown(reset = true)
+
         boosterAlertAnimator?.cancel()
         boosterAlertAnimator = null
 
@@ -606,11 +737,13 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
         gameOverHandled = true
 
+        cancelReviveCountdown(reset = true)
         reviveDialog?.dismiss()
         reviveDialog = null
         reviveBalanceView = null
         reviveActionButton = null
         reviveAdButton = null
+        reviveCountdownView = null
 
         app.firebaseGameService.submitCompletedRun(
             CompletedRun(
@@ -760,5 +893,6 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
     private companion object {
         const val REQ_PAUSE = 1
+        const val REVIVE_COUNTDOWN_DURATION = 8_000L
     }
 }

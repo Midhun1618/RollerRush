@@ -161,8 +161,8 @@ class GameView(context: Context) :
             lastBoosterAvailable = false
             lastBoosterActive = false
             listener?.onBoosterAvailabilityChanged(false)
+            gameSoundEffects.playReviveLightning()
         }
-        gameSoundEffects.playReviveLightning()
 
         return success
     }
@@ -246,6 +246,12 @@ class GameView(context: Context) :
             reviveCompleted = stateBeforeUpdate == GameState.REVIVING && world.state == GameState.PLAYING
 
             reviveOffer = world.consumeReviveEvent()
+
+            // Read the current escalating cost at the moment the revive
+            // offer is generated. This produces 1, 3, 7, 15... per run.
+            if (reviveOffer) {
+                reviveCost = world.reviveCost
+            }
 
             if (
                 !tutorialManager.active &&

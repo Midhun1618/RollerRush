@@ -147,7 +147,7 @@ object ShopCatalog {
             unlockLevel = 7
         ),
         ShopItem(
-            "skate_thunderbolt", "Thunderbolt", 45000, ShopItemType.SKATE,
+            "skate_thunderbolt", "Thunderbolt", 4500, ShopItemType.SKATE,
             "skate_thunderbolt.webp",
             particleName = "particle_thunderbolt.png",
             description = "An electric lightning design.",
