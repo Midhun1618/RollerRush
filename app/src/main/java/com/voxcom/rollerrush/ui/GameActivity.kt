@@ -17,6 +17,21 @@ import com.voxcom.rollerrush.game.GameView
 import com.voxcom.rollerrush.utils.Constants
 import com.voxcom.rollerrush.data.CompletedRun
 import java.util.UUID
+import android.app.Dialog
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 
 @Suppress("DEPRECATION")
 class GameActivity : BaseActivity(), GameView.Listener {
@@ -34,6 +49,15 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
     private var boosterAlertAnimator: AnimatorSet? = null
     private var mysteryAnimator: AnimatorSet? = null
+
+    private var reviveDialog: Dialog? = null
+    private var reviveBalanceView: TextView? = null
+    private var reviveActionButton: Button? = null
+    private var reviveAdButton: Button? = null
+    private var reviveCost = 1
+    private var reviveAdLoading = false
+
+    private val reviveRewardedAdUnitId = "ca-app-pub-5608962073439724/8749680876"
 
     // -------------------------------------------------------------------------
     // Activity creation and overlay setup
@@ -143,6 +167,230 @@ class GameActivity : BaseActivity(), GameView.Listener {
                 hideBoosterAlert()
             }
         }
+    }
+
+    override fun onReviveAvailable(cost: Int, rubyBalance: Int) {
+        runOnUiThread {
+            showReviveDialog(cost, rubyBalance)
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun showReviveDialog(cost: Int, balance: Int) {
+        if (isFinishing || isDestroyed || reviveDialog?.isShowing == true) return
+
+        reviveCost = cost
+        reviveAdLoading = false
+        hideBoosterAlert()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(26), dp(22), dp(26), dp(22))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(22, 27, 45))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(2), Color.rgb(245, 181, 55))
+            }
+        }
+
+        val title = TextView(this).apply {
+            text = "ONE MORE RUSH!"
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+
+        val description = TextView(this).apply {
+            text = "Spend Rush Rubies to get back in the race."
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(12))
+        }
+
+        val balanceView = TextView(this).apply {
+            textSize = 17f
+            setTextColor(Color.rgb(255, 207, 91))
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        reviveBalanceView = balanceView
+
+        val reviveButton = Button(this).apply {
+            textSize = 15f
+            setOnClickListener { purchaseRevive() }
+        }
+        reviveActionButton = reviveButton
+
+        val adButton = Button(this).apply {
+            textSize = 14f
+            setOnClickListener { loadReviveRewardedAd() }
+        }
+        reviveAdButton = adButton
+
+        val endRunButton = Button(this).apply {
+            text = "END RUN"
+            textSize = 13f
+            setOnClickListener { declineReviveAndEndRun() }
+        }
+
+        fun addAction(view: View) {
+            panel.addView(
+                view,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(48)
+                ).apply { topMargin = dp(7) }
+            )
+        }
+
+        panel.addView(title)
+        panel.addView(description)
+        panel.addView(balanceView)
+        addAction(reviveButton)
+        addAction(adButton)
+        addAction(endRunButton)
+
+        reviveDialog = Dialog(this).apply {
+            setContentView(panel)
+            setCancelable(false)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            show()
+            window?.setLayout(
+                (resources.displayMetrics.widthPixels * 0.56f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        refreshReviveDialog()
+    }
+
+    private fun refreshReviveDialog() {
+        val balance = app.playerData.rushRubies
+        val rubyWord = if (reviveCost == 1) "RUBY" else "RUBIES"
+
+        reviveBalanceView?.text = "YOUR RUSH RUBIES: $balance"
+        reviveActionButton?.apply {
+            text = "REVIVE • $reviveCost $rubyWord"
+            isEnabled = balance >= reviveCost
+        }
+        reviveAdButton?.apply {
+            text = if (reviveAdLoading) "LOADING REWARDED AD..."
+            else "WATCH AD • +3 RUSH RUBIES"
+            isEnabled = !reviveAdLoading
+        }
+    }
+
+    private fun purchaseRevive() {
+        // Payment runs inside GameWorld's synchronized revive operation.
+        // No Ruby is spent if the revive state is no longer valid or the
+        // player's balance is insufficient.
+        val revived = gameView.revive { cost ->
+            app.playerData.spendRushRubies(cost)
+        }
+
+        if (!revived) {
+            refreshReviveDialog()
+            return
+        }
+
+        reviveDialog?.dismiss()
+        reviveDialog = null
+        reviveBalanceView = null
+        reviveActionButton = null
+        reviveAdButton = null
+    }
+
+    private fun declineReviveAndEndRun() {
+        reviveDialog?.dismiss()
+        reviveDialog = null
+        reviveBalanceView = null
+        reviveActionButton = null
+        reviveAdButton = null
+        gameView.declineRevive()
+    }
+
+    private fun loadReviveRewardedAd() {
+        if (reviveAdLoading || reviveDialog?.isShowing != true) return
+
+        reviveAdLoading = true
+        refreshReviveDialog()
+
+        RewardedAd.load(
+            this,
+            reviveRewardedAdUnitId,
+            AdRequest.Builder().build(),
+            object : RewardedAdLoadCallback() {
+                override fun onAdLoaded(ad: RewardedAd) {
+                    if (isFinishing || isDestroyed || reviveDialog?.isShowing != true) {
+                        reviveAdLoading = false
+                        return
+                    }
+
+                    var rewardGranted = false
+
+                    ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                        override fun onAdDismissedFullScreenContent() {
+                            reviveAdLoading = false
+                            runOnUiThread {
+                                refreshReviveDialog()
+                            }
+                        }
+
+                        override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                            reviveAdLoading = false
+                            runOnUiThread {
+                                refreshReviveDialog()
+                                if (!isFinishing && !isDestroyed) {
+                                    RollerRushNotification.show(
+                                        this@GameActivity,
+                                        "Unable to show ad. Try again.",
+                                        RollerRushNotification.Type.WARNING
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    ad.show(this@GameActivity) {
+                        // Google invokes this only after the user earns the reward.
+                        if (rewardGranted) return@show
+                        rewardGranted = true
+                        app.playerData.addRushRubies(3)
+
+                        runOnUiThread {
+                            refreshReviveDialog()
+                            if (!isFinishing && !isDestroyed) {
+                                RollerRushNotification.show(
+                                    this@GameActivity,
+                                    "+3 Rush Rubies earned!",
+                                    RollerRushNotification.Type.SUCCESS
+                                )
+                            }
+                        }
+                    }
+                }
+
+                override fun onAdFailedToLoad(adError: LoadAdError) {
+                    reviveAdLoading = false
+                    runOnUiThread {
+                        refreshReviveDialog()
+                        if (!isFinishing && !isDestroyed) {
+                            RollerRushNotification.show(
+                                this@GameActivity,
+                                "Ad unavailable. Please try again.",
+                                RollerRushNotification.Type.WARNING
+                            )
+                        }
+                    }
+                }
+            }
+        )
     }
 
 
@@ -330,6 +578,8 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
 
         super.onDestroy()
+        reviveDialog?.dismiss()
+        reviveDialog = null
     }
 
     // -------------------------------------------------------------------------
@@ -355,6 +605,12 @@ class GameActivity : BaseActivity(), GameView.Listener {
         if (gameOverHandled) return@runOnUiThread
 
         gameOverHandled = true
+
+        reviveDialog?.dismiss()
+        reviveDialog = null
+        reviveBalanceView = null
+        reviveActionButton = null
+        reviveAdButton = null
 
         app.firebaseGameService.submitCompletedRun(
             CompletedRun(
@@ -481,6 +737,10 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
     override fun onBackPressed() {
         gameView.pauseGame()
+        if (reviveDialog?.isShowing == true) {
+            declineReviveAndEndRun()
+            return
+        }
 
         if (!pauseScreenOpen) {
             openPauseScreen()

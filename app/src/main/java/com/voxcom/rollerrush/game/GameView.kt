@@ -25,7 +25,7 @@ class GameView(context: Context) :
     GameLoop.Callbacks {
 
     interface Listener {
-        /** Called on the game thread after the crash animation. */
+
         fun onGameOver(
             score: Int,
             distanceMeters: Int,
@@ -35,11 +35,15 @@ class GameView(context: Context) :
             mysteryAmount: Int
         )
 
-        /** Called on the UI thread. */
         fun onPauseRequested()
+
         fun onBoosterAvailabilityChanged(available: Boolean)
+
         fun onBoosterActivated()
+
         fun onMysteryRewardCollected()
+
+        fun onReviveAvailable(cost: Int, rubyBalance: Int)
     }
 
     var listener: Listener? = null
@@ -145,6 +149,30 @@ class GameView(context: Context) :
         listener?.onBoosterAvailabilityChanged(false)
     }
 
+    val reviveCost: Int
+        get() = world.reviveCost
+
+    fun revive(spendRubies: (Int) -> Boolean): Boolean {
+        val success = synchronized(world) {
+            world.revive(spendRubies)
+        }
+
+        if (success) {
+            lastBoosterAvailable = false
+            lastBoosterActive = false
+            bgmManager.playGameplay()
+            listener?.onBoosterAvailabilityChanged(false)
+        }
+
+        return success
+    }
+
+    fun declineRevive() {
+        synchronized(world) {
+            world.declineRevive()
+        }
+    }
+
 
     /**
      * Stop the game thread and release resources.
@@ -206,10 +234,16 @@ class GameView(context: Context) :
         var mysteryBurstX = 0f
         var mysteryBurstY = 0f
 
+        var reviveOffer = false
+        var reviveCost = 1
+
         val stateBeforeUpdate = world.state
 
         synchronized(world) {
             world.update(dt)
+
+            reviveOffer = world.consumeReviveEvent()
+            reviveCost = world.reviveCost
 
             if (
                 !tutorialManager.active &&
@@ -252,6 +286,14 @@ class GameView(context: Context) :
             mysteryCollected = world.mysteryRewardCollected
             mysteryBurstX = world.player.x
             mysteryBurstY = world.player.bodyHitbox.centerY()
+        }
+
+        if (reviveOffer) {
+            bgmManager.pauseGameplay()
+            listener?.onReviveAvailable(
+                reviveCost,
+                app.playerData.rushRubies
+            )
         }
 
         if (boosterAvailable != lastBoosterAvailable) {

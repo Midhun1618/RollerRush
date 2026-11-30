@@ -168,7 +168,22 @@ class GameWorld(
 
     private var gameOverEventPending =
         false
+    private var reviveEventPending = false
+    private var revivesUsedThisRun = 0
+    private var invulnerabilityTimer = 0f
 
+    val revivePending: Boolean
+        get() = state == GameState.REVIVE_PENDING
+
+    /** 1, 3, 7, 15, 31, 63... */
+    val reviveCost: Int
+        get() {
+            var cost = 1L
+            repeat(revivesUsedThisRun) {
+                cost = (cost * 2L + 1L).coerceAtMost(Int.MAX_VALUE.toLong())
+            }
+            return cost.toInt()
+        }
     private var slowMotionTimer =
         0f
 
@@ -281,10 +296,16 @@ class GameWorld(
         gameOverTimer = 0f
         gameOverEventPending = false
 
+        reviveEventPending = false
+        revivesUsedThisRun = 0
+        invulnerabilityTimer = 0f
+
         slowMotionTimer = 0f
         timeScale = 1f
 
         eventFired = false
+
+
 
         speedBoostReady = false
         speedBoostTimer = 0f
@@ -401,6 +422,82 @@ class GameWorld(
         return v
     }
 
+    /** One-shot notification consumed by GameView after the crash cinematic. */
+    @Synchronized
+    fun consumeReviveEvent(): Boolean {
+        val pending = reviveEventPending
+        reviveEventPending = false
+        return pending
+    }
+
+    /**
+     * Restore only the player and temporary gameplay effects.
+     * Run score, distance, run coins, collected Rubies and mystery reward
+     * are deliberately left untouched.
+     */
+    @Synchronized
+    fun revive(spendRubies: (Int) -> Boolean): Boolean {
+        if (state != GameState.REVIVE_PENDING) return false
+
+        // Validate the revive state first, then charge inside the same
+        // synchronized operation. A failed payment changes nothing.
+        if (!spendRubies(reviveCost)) return false
+
+        player.reset()
+        controller.reset()
+        animator.reset()
+
+        // Keep the existing world position/progression; reset() restores the
+        // skater at the normal player position on the ground.
+        player.x = Constants.PLAYER_X
+        player.bottomY = Constants.GROUND_Y
+        player.vy = 0f
+        player.crashVx = 0f
+        player.grounded = true
+        player.crashed = false
+        player.stopSlide()
+        player.setIntroRotation(0f)
+        player.updateHitboxes()
+
+        // The obstacle which caused the crash must not hit the skater again
+        // immediately after the grace period. Existing obstacles continue
+        // moving out of the scene; newly spawned obstacles keep normal collision.
+        for (obstacle in obstacles) {
+            if (obstacle.active) obstacle.collisionEnabled = false
+        }
+
+        containerStunt.reset()
+        lastSupportY = Constants.GROUND_Y
+
+        camera.resetEffects()
+        camera.setSpeedBoost(false)
+
+        speedBoostReady = false
+        speedBoostTimer = 0f
+        slowMotionTimer = 0f
+        timeScale = 1f
+        gameOverTimer = 0f
+        gameOverEventPending = false
+        reviveEventPending = false
+        eventFired = false
+
+        invulnerabilityTimer = REVIVE_INVULNERABILITY_SECONDS
+        revivesUsedThisRun++
+        state = GameState.PLAYING
+        return true
+    }
+
+    /** Decline the offer and immediately send the run through the normal GameOver event. */
+    @Synchronized
+    fun declineRevive(): Boolean {
+        if (state != GameState.REVIVE_PENDING) return false
+
+        reviveEventPending = false
+        state = GameState.GAME_OVER
+        gameOverEventPending = true
+        return true
+    }
+
     // ------------------------------------------------------------
     // POOLS
     // ------------------------------------------------------------
@@ -467,6 +564,9 @@ class GameWorld(
 
             GameState.GAME_OVER ->
                 updateGameOver(dt)
+
+            GameState.REVIVE_PENDING ->
+                updateRevivePending(dt)
 
             else ->
                 Unit
@@ -576,6 +676,11 @@ class GameWorld(
 
         // Camera effects run in real time.
         camera.update(dt)
+
+        if (invulnerabilityTimer > 0f) {
+            invulnerabilityTimer =
+                (invulnerabilityTimer - dt).coerceAtLeast(0f)
+        }
 
         // --------------------------------------------------------
         // SPEED BOOST
@@ -980,11 +1085,14 @@ class GameWorld(
         // --------------------------------------------------------
 
         if (
-            CollisionSystem.playerHitsObstacle(player, obstacles) ||
-            CollisionSystem.playerHitsContainerSide(
-                player,
-                containerPlatforms
-            )
+            invulnerabilityTimer <= 0f &&
+            (
+                    CollisionSystem.playerHitsObstacle(player, obstacles) ||
+                            CollisionSystem.playerHitsContainerSide(
+                                player,
+                                containerPlatforms
+                            )
+                    )
         ) {
 
             onObstacleHit()
@@ -1100,19 +1208,22 @@ class GameWorld(
         gameOverTimer +=
             dt
 
-        if (
-            gameOverTimer >=
-            Constants.GAME_OVER_DELAY &&
-            !gameOverEventPending &&
-            !eventFired
-        ) {
-
-            gameOverEventPending =
-                true
-
-            eventFired =
-                true
+        if (gameOverTimer >= Constants.GAME_OVER_DELAY && !eventFired) {
+            // The crash animation has completed. Offer the revive before
+            // allowing the existing GameOver event to be consumed.
+            state = GameState.REVIVE_PENDING
+            reviveEventPending = true
+            eventFired = true
         }
+    }
+
+
+    private fun updateRevivePending(dt: Float) {
+        // Freeze distance, score, pickups, obstacles and all run progression
+        // while the revive choice and rewarded-ad flow are visible.
+        camera.update(dt)
+        animator.update(dt, 0f)
+        player.updateHitboxes()
     }
 
     private fun triggerCloseCall() {
@@ -1193,14 +1304,15 @@ class GameWorld(
     // ------------------------------------------------------------
 
     val runCoins: Int
-        get() =
-            coinSystem.runCoins
+        get() = coinSystem.runCoins
 
     val score: Int
-        get() =
-            scoreSystem.score
+        get() = scoreSystem.score
 
     val distanceMeters: Int
-        get() =
-            scoreSystem.distanceMeters
+        get() = scoreSystem.distanceMeters
+
+    private companion object {
+        const val REVIVE_INVULNERABILITY_SECONDS = 2.5f
+    }
 }
