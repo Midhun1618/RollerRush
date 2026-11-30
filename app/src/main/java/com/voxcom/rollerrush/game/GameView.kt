@@ -160,9 +160,9 @@ class GameView(context: Context) :
         if (success) {
             lastBoosterAvailable = false
             lastBoosterActive = false
-            bgmManager.playGameplay()
             listener?.onBoosterAvailabilityChanged(false)
         }
+        gameSoundEffects.playReviveLightning()
 
         return success
     }
@@ -236,14 +236,16 @@ class GameView(context: Context) :
 
         var reviveOffer = false
         var reviveCost = 1
+        var reviveCompleted = false
 
         val stateBeforeUpdate = world.state
 
         synchronized(world) {
             world.update(dt)
 
+            reviveCompleted = stateBeforeUpdate == GameState.REVIVING && world.state == GameState.PLAYING
+
             reviveOffer = world.consumeReviveEvent()
-            reviveCost = world.reviveCost
 
             if (
                 !tutorialManager.active &&
@@ -286,6 +288,9 @@ class GameView(context: Context) :
             mysteryCollected = world.mysteryRewardCollected
             mysteryBurstX = world.player.x
             mysteryBurstY = world.player.bodyHitbox.centerY()
+        }
+        if (reviveCompleted) {
+            bgmManager.playGameplay()
         }
 
         if (reviveOffer) {

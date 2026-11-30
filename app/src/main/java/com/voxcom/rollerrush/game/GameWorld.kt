@@ -53,6 +53,11 @@ class GameWorld(
 
     val player = Player(sprites)
 
+    val reviveSpirit = Player(sprites)
+
+    val reviveSpiritAnimator =
+        PlayerAnimator(reviveSpirit)
+
     val controller =
         PlayerController(
             player,
@@ -166,11 +171,35 @@ class GameWorld(
 
     private var gameOverTimer = 0f
 
-    private var gameOverEventPending =
-        false
+    private var gameOverEventPending = false
     private var reviveEventPending = false
     private var revivesUsedThisRun = 0
     private var invulnerabilityTimer = 0f
+
+    private var reviveCinematicTimer = 0f
+
+    private var reviveMerged = false
+
+    val reviveCinematicActive: Boolean
+        get() = state == GameState.REVIVING
+
+    val reviveCinematicProgress: Float
+        get() = (
+                reviveCinematicTimer / REVIVE_CINEMATIC_DURATION
+                ).coerceIn(0f, 1f)
+
+    val reviveSpiritAlpha: Int
+        get() {
+            val fadeIn = (
+                    (reviveCinematicTimer - 0.18f) / 0.18f
+                    ).coerceIn(0f, 1f)
+
+            val fadeOut = 1f - (
+                    (reviveCinematicTimer - 1.62f) / 0.40f
+                    ).coerceIn(0f, 1f)
+
+            return (220f * minOf(fadeIn, fadeOut)).toInt()
+        }
 
     val revivePending: Boolean
         get() = state == GameState.REVIVE_PENDING
@@ -251,6 +280,12 @@ class GameWorld(
         player.reset()
         controller.reset()
         animator.reset()
+
+        // The auxiliary spirit rig is only used during a revive cinematic.
+        reviveSpirit.reset()
+        reviveSpiritAnimator.reset()
+        reviveCinematicTimer = 0f
+        reviveMerged = false
 
         difficulty.reset()
         scoreSystem.reset()
@@ -437,36 +472,32 @@ class GameWorld(
      */
     @Synchronized
     fun revive(spendRubies: (Int) -> Boolean): Boolean {
+
         if (state != GameState.REVIVE_PENDING) return false
 
-        // Validate the revive state first, then charge inside the same
-        // synchronized operation. A failed payment changes nothing.
         if (!spendRubies(reviveCost)) return false
 
-        player.reset()
-        controller.reset()
-        animator.reset()
+        // Preserve the crashed body.
+        // Create a second visual character for the spirit.
 
-        // Keep the existing world position/progression; reset() restores the
-        // skater at the normal player position on the ground.
-        player.x = Constants.PLAYER_X
-        player.bottomY = Constants.GROUND_Y
-        player.vy = 0f
-        player.crashVx = 0f
-        player.grounded = true
-        player.crashed = false
-        player.stopSlide()
-        player.setIntroRotation(0f)
-        player.updateHitboxes()
+        reviveSpirit.reset()
 
-        // The obstacle which caused the crash must not hit the skater again
-        // immediately after the grace period. Existing obstacles continue
-        // moving out of the scene; newly spawned obstacles keep normal collision.
+        reviveSpirit.x = player.x
+        reviveSpirit.bottomY = player.bottomY
+        reviveSpirit.grounded = true
+        reviveSpirit.crashed = false
+
+        reviveSpiritAnimator.reset()
+
+        // Existing obstacles must not immediately hit the revived player.
         for (obstacle in obstacles) {
-            if (obstacle.active) obstacle.collisionEnabled = false
+            if (obstacle.active) {
+                obstacle.collisionEnabled = false
+            }
         }
 
         containerStunt.reset()
+
         lastSupportY = Constants.GROUND_Y
 
         camera.resetEffects()
@@ -474,16 +505,25 @@ class GameWorld(
 
         speedBoostReady = false
         speedBoostTimer = 0f
+
         slowMotionTimer = 0f
         timeScale = 1f
+
         gameOverTimer = 0f
         gameOverEventPending = false
         reviveEventPending = false
         eventFired = false
 
+        reviveCinematicTimer = 0f
+        reviveMerged = false
+
         invulnerabilityTimer = REVIVE_INVULNERABILITY_SECONDS
+
         revivesUsedThisRun++
-        state = GameState.PLAYING
+
+        // Do NOT reset the crashed player yet.
+        state = GameState.REVIVING
+
         return true
     }
 
@@ -496,6 +536,84 @@ class GameWorld(
         state = GameState.GAME_OVER
         gameOverEventPending = true
         return true
+    }
+
+    private fun updateReviving(dt: Float) {
+
+        reviveCinematicTimer += dt
+
+        camera.update(dt)
+
+        val t = reviveCinematicTimer
+
+        // Spirit rises from the body.
+        val lift = when {
+
+            t < 0.25f -> 0f
+
+            t < 1.05f -> {
+                val p = ((t - 0.25f) / 0.8f).coerceIn(0f, 1f)
+                val eased = p * p * (3f - 2f * p)
+
+                110f * eased
+            }
+
+            t < 1.42f -> 110f
+
+            t < 1.95f -> {
+                val p = ((t - 1.42f) / 0.53f).coerceIn(0f, 1f)
+                val eased = p * p * (3f - 2f * p)
+
+                110f * (1f - eased)
+            }
+
+            else -> 0f
+        }
+
+        reviveSpirit.x = player.x
+        reviveSpirit.bottomY = player.bottomY - lift
+        reviveSpirit.grounded = true
+
+        val poseProgress = (
+                (t - 0.20f) / 1.55f
+                ).coerceIn(0f, 1f)
+
+        reviveSpiritAnimator.updateRevivePose(poseProgress)
+
+        // Spirit returns to the original body.
+        if (t >= 1.95f && !reviveMerged) {
+
+            reviveMerged = true
+
+            player.reset()
+            controller.reset()
+            animator.reset()
+
+            player.x = Constants.PLAYER_X
+            player.bottomY = Constants.GROUND_Y
+            player.vy = 0f
+            player.grounded = true
+            player.crashed = false
+            player.crashVx = 0f
+
+            player.stopSlide()
+            player.setIntroRotation(0f)
+            player.updateHitboxes()
+
+            // Hold the existing heroic pose.
+            animator.updateRevivePose(1f)
+
+            camera.triggerLanding(0.85f)
+        }
+
+        // Only now does actual gameplay resume.
+        if (t >= REVIVE_CINEMATIC_DURATION) {
+
+            state = GameState.PLAYING
+
+            reviveCinematicTimer = 0f
+            reviveMerged = false
+        }
     }
 
     // ------------------------------------------------------------
@@ -567,6 +685,9 @@ class GameWorld(
 
             GameState.REVIVE_PENDING ->
                 updateRevivePending(dt)
+
+            GameState.REVIVING ->
+                updateReviving(dt)
 
             else ->
                 Unit
@@ -1314,5 +1435,6 @@ class GameWorld(
 
     private companion object {
         const val REVIVE_INVULNERABILITY_SECONDS = 2.5f
+        const val REVIVE_CINEMATIC_DURATION = 2.65f
     }
 }

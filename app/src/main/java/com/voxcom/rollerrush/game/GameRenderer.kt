@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -13,6 +16,7 @@ import com.voxcom.rollerrush.player.BodyPart
 import com.voxcom.rollerrush.utils.AssetManager
 import com.voxcom.rollerrush.utils.Constants
 import kotlin.math.floor
+import kotlin.math.sin
 
 
 class GameRenderer(private val assets: AssetManager, private val prefs: GamePreferences) {
@@ -25,6 +29,53 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         color = Color.WHITE; typeface = Typeface.DEFAULT_BOLD; setShadowLayer(4f, 0f, 2f, Color.BLACK)
     }
     private val dst = RectF()
+
+    // ------------------------------------------------------------
+    // REVIVE CINEMATIC PAINTS
+    // ------------------------------------------------------------
+
+    private val reviveBodyPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = PorterDuffColorFilter(
+                Color.rgb(255, 65, 85),
+                PorterDuff.Mode.SRC_ATOP
+            )
+        }
+
+    private val reviveSpiritPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = PorterDuffColorFilter(
+                Color.WHITE,
+                PorterDuff.Mode.SRC_ATOP
+            )
+        }
+
+    private val reviveAuraPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            setShadowLayer(28f, 0f, 0f, Color.RED)
+        }
+
+    private val reviveLightningPath = Path()
+
+    private val reviveLightningGlowPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.RED
+            style = Paint.Style.STROKE
+            strokeWidth = 13f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            setShadowLayer(16f, 0f, 0f, Color.RED)
+        }
+
+    private val reviveLightningCorePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 3.5f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
     // ------------------------------------------------------------
     // MYSTERY REWARD BURST
     // ------------------------------------------------------------
@@ -401,7 +452,6 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
             dst.set(introX, 0f, introRight, Constants.INTRO_BACKGROUND_WORLD_HEIGHT)
             canvas.drawBitmap(assets.introBackground, null, dst, bmpPaint)
         }
-
         // Entities
         // Ambient pigeons are drawn above the roadside and ground,
         // but behind gameplay entities and the player.
@@ -457,8 +507,12 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         drawSpeedBoostEffect(canvas, world)
         drawMysteryBurst(canvas)
 
-        // Draw player above the mystery burst.
-        world.player.draw(canvas, bmpPaint)
+        // Draw exactly one player representation above the gameplay entities.
+        if (world.reviveCinematicActive) {
+            drawReviveCinematic(canvas, world)
+        } else {
+            world.player.draw(canvas, bmpPaint)
+        }
 
         // Landing dust in front of the skater so it is always visible.
         drawLandingDust(canvas)
@@ -1184,4 +1238,142 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         closeCallPaint.alpha = 255
         closeCallTextPaint.alpha = 255
     }
+
+
+    private fun drawReviveLightning(
+        canvas: Canvas,
+        world: GameWorld
+    ) {
+
+        val progress = world.reviveCinematicProgress
+
+        if (progress > 0.15f) return
+
+        val fade = (
+                1f - progress / 0.15f
+                ).coerceIn(0f, 1f)
+
+        val targetX = world.player.bodyHitbox.centerX()
+        val targetY = world.player.bodyHitbox.centerY()
+
+        val startX = targetX + 35f
+        val startY = targetY - 260f
+
+        reviveLightningPath.reset()
+
+        reviveLightningPath.moveTo(startX, startY)
+
+        for (i in 1..7) {
+
+            val p = i / 7f
+
+            val jitter = if (i == 7) {
+                0f
+            } else {
+                sin(p * 43f + progress * 90f) * 20f
+            }
+
+            val x = startX + (targetX - startX) * p + jitter
+            val y = startY + (targetY - startY) * p
+
+            reviveLightningPath.lineTo(x, y)
+        }
+
+        reviveLightningGlowPaint.alpha = (255 * fade).toInt()
+        reviveLightningCorePaint.alpha = (255 * fade).toInt()
+
+        canvas.drawPath(
+            reviveLightningPath,
+            reviveLightningGlowPaint
+        )
+
+        canvas.drawPath(
+            reviveLightningPath,
+            reviveLightningCorePaint
+        )
+    }
+    private fun drawReviveCinematic(
+        canvas: Canvas,
+        world: GameWorld
+    ) {
+
+        val progress = world.reviveCinematicProgress
+
+        val glow = (
+                1f - ((progress - 0.68f) / 0.12f)
+                    .coerceIn(0f, 1f)
+                )
+
+        val pulse = 0.9f + sin(progress * 45f) * 0.1f
+
+        // Original body glows on the road.
+        if (glow > 0f) {
+
+            reviveAuraPaint.color = Color.argb(
+                (145f * glow).toInt(),
+                255, 20, 45
+            )
+
+            canvas.drawCircle(
+                world.player.bodyHitbox.centerX(),
+                world.player.bodyHitbox.centerY(),
+                48f * pulse,
+                reviveAuraPaint
+            )
+        }
+
+        // Crossfade the red body into the restored character.
+        val mergeBlend = (
+                (progress - 0.72f) / 0.06f
+                ).coerceIn(0f, 1f)
+
+        if (mergeBlend < 1f) {
+            reviveBodyPaint.alpha =
+                ((1f - mergeBlend) * 255f).toInt()
+
+            world.player.draw(canvas, reviveBodyPaint)
+        }
+
+        if (mergeBlend > 0f) {
+            bmpPaint.alpha = (mergeBlend * 255f).toInt()
+
+            world.player.draw(canvas, bmpPaint)
+
+            bmpPaint.alpha = 255
+        }
+
+        // Lightning hits the original body.
+        drawReviveLightning(canvas, world)
+
+        // Render the ascending spirit.
+        val alpha = world.reviveSpiritAlpha
+
+        if (alpha > 0) {
+
+            val spirit = world.reviveSpirit
+
+            reviveAuraPaint.color = Color.argb(
+                alpha / 2,
+                255, 50, 100
+            )
+
+            canvas.drawCircle(
+                spirit.x,
+                spirit.bottomY - 45f,
+                36f,
+                reviveAuraPaint
+            )
+
+            reviveSpiritPaint.alpha = alpha
+
+            spirit.draw(
+                canvas,
+                reviveSpiritPaint
+            )
+
+            reviveSpiritPaint.alpha = 255
+        }
+    }
+
+
 }

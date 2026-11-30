@@ -6,5 +6,6 @@ enum class GameState {
     PLAYING,
     PAUSED,
     GAME_OVER,
-    REVIVE_PENDING
+    REVIVE_PENDING,
+    REVIVING
 }

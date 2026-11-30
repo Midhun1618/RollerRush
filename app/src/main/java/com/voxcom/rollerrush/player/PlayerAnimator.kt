@@ -701,6 +701,21 @@ class PlayerAnimator(private val player: Player) {
         o.rightForearm = lerp(a.rightForearm, b.rightForearm, arms)
     }
 
+    fun updateRevivePose(progress: Float) {
+
+        val eased = smooth(progress)
+
+        out.lerp(
+            airRisePose,
+            heroPose,
+            eased
+        )
+
+        apply(out)
+
+        state = AnimationState.LANDING
+    }
+
     private fun easeOut(x: Float): Float {
         val v = 1f - x.coerceIn(0f, 1f)
         return 1f - v * v

@@ -126,6 +126,10 @@ class GameSoundEffects(context: Context) {
 
         play(soundId)
     }
+    fun playReviveLightning() {
+        val soundId = soundBySkate["skate_volt"] ?: hitSoundId
+        play(soundId)
+    }
 
     fun release() {
         soundPool.setOnLoadCompleteListener(null)
