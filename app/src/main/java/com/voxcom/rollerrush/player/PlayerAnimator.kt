@@ -26,6 +26,7 @@ class PlayerAnimator(private val player: Player) {
     private val reachPose = Pose()
     private val landPose = Pose()
     private val heroPose = Pose()
+    private val reviveHangPose = Pose()
 
     // Jump key poses: takeoff stretch -> apex tuck -> landing reach.
     private val airRisePose = Pose()
@@ -699,6 +700,61 @@ class PlayerAnimator(private val player: Player) {
         o.leftForearm = lerp(a.leftForearm, b.leftForearm, arms)
         o.rightArm = lerp(a.rightArm, b.rightArm, arms)
         o.rightForearm = lerp(a.rightForearm, b.rightForearm, arms)
+    }
+
+    /**
+     * Suspended revive pose for the actual player rig.
+     * The limbs drift independently so the skater looks weightless rather than frozen.
+     */
+    /**
+     * Clears the previous crash clock without resetting the live body-part rig.
+     * The last crash pose remains available as the starting point for the revive blend.
+     */
+    fun prepareRevive() {
+        crashTime = 0f
+        airTime = 0f
+        airBlend = 0f
+        landDip = 0f
+        jumpAnticipationTime = -1f
+        boostTime = 0f
+        boostBlend = 0f
+    }
+
+    fun updateReviveHanging(time: Float) {
+        val sway = sin(time * 4.6f)
+        val slowSway = sin(time * 2.7f + 0.8f)
+        val flutter = sin(time * 7.2f)
+
+        setBody(
+            reviveHangPose,
+            3f + sway * 3.5f,
+            -9f + slowSway * 3f,
+            sway * 2.5f,
+            -5f + flutter * 1.7f
+        )
+
+        setLegs(
+            reviveHangPose,
+            -12f + sway * 8f,
+            34f + sin(time * 3.8f + 0.5f) * 8f,
+            5f + sway * 7f,
+            12f - sway * 7f,
+            26f + sin(time * 3.5f + 1.2f) * 7f,
+            -4f - sway * 6f
+        )
+
+        setArms(
+            reviveHangPose,
+            -112f + sin(time * 4.0f + 0.3f) * 11f,
+            22f + sin(time * 5.0f) * 10f,
+            -126f + sin(time * 4.3f + 1f) * 10f,
+            32f - sin(time * 4.7f + 0.7f) * 10f
+        )
+
+        val blend = smooth(time / 0.28f)
+        out.lerp(crashPose, reviveHangPose, blend)
+        apply(out)
+        state = AnimationState.JUMPING
     }
 
     fun updateRevivePose(progress: Float) {

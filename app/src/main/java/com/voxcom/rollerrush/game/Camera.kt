@@ -154,6 +154,8 @@ class Camera {
     // by GameWorld from the intro timeline, so the camera is already back to
     // normal when gameplay starts.
     private var introBlend = 0f
+    private var reviveFocusBlend = 0f
+    private var reviveVerticalOffset = 0f
     // ------------------------------------------------------------
     // CRASH CAMERA
     // ------------------------------------------------------------
@@ -163,6 +165,16 @@ class Camera {
 
     fun setIntroBlend(blend: Float) {
         introBlend = blend.coerceIn(0f, 1f)
+    }
+
+    /** Smoothly centres the player during the revive cinematic. */
+    fun setReviveFocusBlend(blend: Float) {
+        reviveFocusBlend = blend.coerceIn(0f, 1f)
+    }
+
+    /** Looks slightly upward while the player is suspended, then eases back on landing. */
+    fun setReviveVerticalOffset(offset: Float) {
+        reviveVerticalOffset = offset
     }
 
     // ------------------------------------------------------------
@@ -394,6 +406,8 @@ class Camera {
         slideSeed = 0f
 
         introBlend = 0f
+        reviveFocusBlend = 0f
+        reviveVerticalOffset = 0f
 
         crashTiltTime = 1f
         crashTilt = 0f
@@ -539,6 +553,13 @@ class Camera {
         )
     }
 
+    /** Sharp red-thunder impact at the beginning of a revive. */
+    fun triggerReviveStrike() {
+        addShake(strength = 10f, duration = 0.30f)
+        kickZoom(target = 1.13f, duration = 0.18f)
+    }
+
+
     // ------------------------------------------------------------
     // SHAKE
     // ------------------------------------------------------------
@@ -640,15 +661,18 @@ class Camera {
         val introY =
             screenHeight * 0.50f + shakeY
 
-        val finalX =
-            normalX + (introX - normalX) * introBlend
+        val centerBlend = max(introBlend, reviveFocusBlend)
 
+        val finalX =
+            normalX + (introX - normalX) * centerBlend
+
+        // Keep the existing vertical framing; revive only changes horizontal centring.
         val finalY =
             normalY + (introY - normalY) * introBlend
 
         canvas.translate(finalX, finalY)
         // World-space range that is actually visible after zoom / pan / tilt.
-        val tiltDeg = kotlin.math.abs((slideTilt + crashTilt + stuntTilt + kickTilt) * (1f - introBlend))
+        val tiltDeg = kotlin.math.abs((slideTilt + crashTilt + stuntTilt + kickTilt) * (1f - centerBlend))
         val tiltExtra = kotlin.math.abs(
             sin(Math.toRadians(tiltDeg.toDouble())).toFloat()
         ) * screenHeight / zScale
@@ -657,12 +681,12 @@ class Camera {
         visibleRight = focusX + (screenWidth - finalX) / zScale + tiltExtra + 2f
 
         canvas.rotate(
-            (slideTilt + crashTilt + stuntTilt + kickTilt) * (1f - introBlend)
+            (slideTilt + crashTilt + stuntTilt + kickTilt) * (1f - centerBlend)
         )
 
         canvas.scale(zScale, zScale)
         // Container stunt: look higher (stuntDy < 0) so the flip stays framed.
-        canvas.translate(-focusX, -(focusY + stuntDy + followDy + kickY))
+        canvas.translate(-focusX, -(focusY + stuntDy + followDy + kickY + reviveVerticalOffset))
     }
 
     // ------------------------------------------------------------

@@ -53,11 +53,6 @@ class GameWorld(
 
     val player = Player(sprites)
 
-    val reviveSpirit = Player(sprites)
-
-    val reviveSpiritAnimator =
-        PlayerAnimator(reviveSpirit)
-
     val controller =
         PlayerController(
             player,
@@ -177,29 +172,58 @@ class GameWorld(
     private var invulnerabilityTimer = 0f
 
     private var reviveCinematicTimer = 0f
-
-    private var reviveMerged = false
+    private var reviveHasLanded = false
+    private var reviveStrikeTriggered = false
+    private var reviveAfterglowTimer = 0f
+    private var reviveAfterglowElapsed = 0f
+    private var reviveCameraReturnTimer = 0f
 
     val reviveCinematicActive: Boolean
         get() = state == GameState.REVIVING
 
+    val reviveVisualActive: Boolean
+        get() = reviveCinematicActive || reviveAfterglowTimer > 0f
+
     val reviveCinematicProgress: Float
-        get() = (
-                reviveCinematicTimer / REVIVE_CINEMATIC_DURATION
-                ).coerceIn(0f, 1f)
+        get() = (reviveCinematicTimer / REVIVE_CINEMATIC_DURATION)
+            .coerceIn(0f, 1f)
 
-    val reviveSpiritAlpha: Int
-        get() {
-            val fadeIn = (
-                    (reviveCinematicTimer - 0.18f) / 0.18f
-                    ).coerceIn(0f, 1f)
-
-            val fadeOut = 1f - (
-                    (reviveCinematicTimer - 1.62f) / 0.40f
-                    ).coerceIn(0f, 1f)
-
-            return (220f * minOf(fadeIn, fadeOut)).toInt()
+    /** Time used by the flickering lightning artwork. */
+    val reviveVisualTime: Float
+        get() = if (reviveCinematicActive) {
+            reviveCinematicTimer
+        } else {
+            REVIVE_CINEMATIC_DURATION + reviveAfterglowElapsed
         }
+
+    /** Bubble grows around the floating skater and then stays full-size while fading. */
+    val reviveBubbleScale: Float
+        get() = if (reviveCinematicActive) {
+            val p = ((reviveCinematicTimer - REVIVE_BUBBLE_GROW_START) /
+                    REVIVE_BUBBLE_GROW_DURATION).coerceIn(0f, 1f)
+            val eased = p * p * (3f - 2f * p)
+            0.12f + 1.08f * eased
+        } else {
+            1.20f
+        }
+
+    val reviveBubbleAlpha: Int
+        get() = when {
+            reviveCinematicActive && !reviveHasLanded -> {
+                val p = ((reviveCinematicTimer - REVIVE_BUBBLE_GROW_START) /
+                        0.24f).coerceIn(0f, 1f)
+                (255f * p).toInt()
+            }
+            reviveAfterglowTimer > 0f ->
+                (255f * reviveAfterglowTimer / REVIVE_AFTERGLOW_SECONDS)
+                    .toInt().coerceIn(0, 255)
+            else -> 0
+        }
+
+    val reviveLightningActive: Boolean
+        get() = reviveCinematicActive &&
+                !reviveHasLanded &&
+                reviveCinematicTimer in REVIVE_STRIKE_TIME..REVIVE_LANDING_TIME
 
     val revivePending: Boolean
         get() = state == GameState.REVIVE_PENDING
@@ -281,11 +305,12 @@ class GameWorld(
         controller.reset()
         animator.reset()
 
-        // The auxiliary spirit rig is only used during a revive cinematic.
-        reviveSpirit.reset()
-        reviveSpiritAnimator.reset()
         reviveCinematicTimer = 0f
-        reviveMerged = false
+        reviveHasLanded = false
+        reviveStrikeTriggered = false
+        reviveAfterglowTimer = 0f
+        reviveAfterglowElapsed = 0f
+        reviveCameraReturnTimer = 0f
 
         difficulty.reset()
         scoreSystem.reset()
@@ -477,17 +502,19 @@ class GameWorld(
 
         if (!spendRubies(reviveCost)) return false
 
-        // Preserve the crashed body.
-        // Create a second visual character for the spirit.
-
-        reviveSpirit.reset()
-
-        reviveSpirit.x = player.x
-        reviveSpirit.bottomY = player.bottomY
-        reviveSpirit.grounded = true
-        reviveSpirit.crashed = false
-
-        reviveSpiritAnimator.reset()
+        // Restore the existing player rig; no duplicate/clone character is created.
+        // Keep the current skeletal pose and blend it into the suspended revive pose.
+        controller.reset()
+        animator.prepareRevive()
+        player.x = Constants.PLAYER_X
+        player.bottomY = Constants.GROUND_Y
+        player.vy = 0f
+        player.grounded = false
+        player.crashed = false
+        player.crashVx = 0f
+        player.stopSlide()
+        player.setIntroRotation(0f)
+        player.updateHitboxes()
 
         // Existing obstacles must not immediately hit the revived player.
         for (obstacle in obstacles) {
@@ -515,13 +542,20 @@ class GameWorld(
         eventFired = false
 
         reviveCinematicTimer = 0f
-        reviveMerged = false
+        reviveHasLanded = false
+        reviveStrikeTriggered = false
+        reviveAfterglowTimer = 0f
+        reviveAfterglowElapsed = 0f
+        reviveCameraReturnTimer = 0f
 
-        invulnerabilityTimer = REVIVE_INVULNERABILITY_SECONDS
+        // Protection starts at the landing, not when the revive button is tapped.
+        invulnerabilityTimer = 0f
+
+        camera.setReviveFocusBlend(0f)
 
         revivesUsedThisRun++
 
-        // Do NOT reset the crashed player yet.
+        // Keep this same player rig; the revive animation takes ownership now.
         state = GameState.REVIVING
 
         return true
@@ -539,80 +573,108 @@ class GameWorld(
     }
 
     private fun updateReviving(dt: Float) {
-
         reviveCinematicTimer += dt
+        val t = reviveCinematicTimer
+
+        // Ease the player into the horizontal centre of the frame.
+        if (!reviveHasLanded) {
+            val cameraIn = (t / REVIVE_CAMERA_IN_DURATION).coerceIn(0f, 1f)
+            camera.setReviveFocusBlend(
+                cameraIn * cameraIn * (3f - 2f * cameraIn)
+            )
+        } else {
+            // Return to ordinary gameplay framing after the heroic landing.
+            reviveCameraReturnTimer =
+                (reviveCameraReturnTimer - dt).coerceAtLeast(0f)
+            val cameraOut = reviveCameraReturnTimer / REVIVE_CAMERA_RETURN_SECONDS
+            val eased = cameraOut * cameraOut * (3f - 2f * cameraOut)
+            camera.setReviveFocusBlend(eased)
+
+            // Protection and bubble fade are measured from touchdown.
+            invulnerabilityTimer =
+                (invulnerabilityTimer - dt).coerceAtLeast(0f)
+            reviveAfterglowTimer =
+                (reviveAfterglowTimer - dt).coerceAtLeast(0f)
+            reviveAfterglowElapsed += dt
+
+            // Keep the heroic pose visible throughout the landing beat.
+            animator.updateRevivePose(1f)
+        }
+
+        if (!reviveStrikeTriggered && t >= REVIVE_STRIKE_TIME) {
+            camera.triggerReviveStrike()
+            reviveStrikeTriggered = true
+        }
 
         camera.update(dt)
 
-        val t = reviveCinematicTimer
+        if (!reviveHasLanded) {
+            // Rise, hang, then descend. Y coordinates grow downward in this world.
+            val lift = when {
+                t < REVIVE_LIFT_START -> 0f
 
-        // Spirit rises from the body.
-        val lift = when {
+                t < REVIVE_LIFT_APEX -> {
+                    val p = ((t - REVIVE_LIFT_START) /
+                            (REVIVE_LIFT_APEX - REVIVE_LIFT_START))
+                        .coerceIn(0f, 1f)
+                    val eased = p * p * (3f - 2f * p)
+                    REVIVE_MAX_LIFT * eased
+                }
 
-            t < 0.25f -> 0f
+                t < REVIVE_DROP_START -> REVIVE_MAX_LIFT
 
-            t < 1.05f -> {
-                val p = ((t - 0.25f) / 0.8f).coerceIn(0f, 1f)
-                val eased = p * p * (3f - 2f * p)
+                t < REVIVE_LANDING_TIME -> {
+                    val p = ((t - REVIVE_DROP_START) /
+                            (REVIVE_LANDING_TIME - REVIVE_DROP_START))
+                        .coerceIn(0f, 1f)
+                    val eased = p * p * (3f - 2f * p)
+                    REVIVE_MAX_LIFT * (1f - eased)
+                }
 
-                110f * eased
+                else -> 0f
             }
-
-            t < 1.42f -> 110f
-
-            t < 1.95f -> {
-                val p = ((t - 1.42f) / 0.53f).coerceIn(0f, 1f)
-                val eased = p * p * (3f - 2f * p)
-
-                110f * (1f - eased)
-            }
-
-            else -> 0f
-        }
-
-        reviveSpirit.x = player.x
-        reviveSpirit.bottomY = player.bottomY - lift
-        reviveSpirit.grounded = true
-
-        val poseProgress = (
-                (t - 0.20f) / 1.55f
-                ).coerceIn(0f, 1f)
-
-        reviveSpiritAnimator.updateRevivePose(poseProgress)
-
-        // Spirit returns to the original body.
-        if (t >= 1.95f && !reviveMerged) {
-
-            reviveMerged = true
-
-            player.reset()
-            controller.reset()
-            animator.reset()
 
             player.x = Constants.PLAYER_X
-            player.bottomY = Constants.GROUND_Y
+            player.bottomY = Constants.GROUND_Y - lift
+            camera.setReviveVerticalOffset(-lift * 0.58f)
             player.vy = 0f
-            player.grounded = true
+            player.grounded = false
             player.crashed = false
             player.crashVx = 0f
-
             player.stopSlide()
             player.setIntroRotation(0f)
-            player.updateHitboxes()
 
-            // Hold the existing heroic pose.
-            animator.updateRevivePose(1f)
+            animator.updateReviveHanging(t)
 
-            camera.triggerLanding(0.85f)
+            if (t >= REVIVE_LANDING_TIME) {
+                // Touch down in the exact heroic pose used by the run intro.
+                reviveHasLanded = true
+                player.bottomY = Constants.GROUND_Y
+                player.vy = 0f
+                player.grounded = true
+                player.crashed = false
+                player.crashVx = 0f
+                player.updateHitboxes()
+                camera.setReviveVerticalOffset(0f)
+
+                animator.updateRevivePose(1f)
+
+                // Begin protection and bubble fade at touchdown.
+                invulnerabilityTimer = REVIVE_INVULNERABILITY_SECONDS
+                reviveAfterglowTimer = REVIVE_AFTERGLOW_SECONDS
+                reviveAfterglowElapsed = 0f
+                reviveCameraReturnTimer = REVIVE_CAMERA_RETURN_SECONDS
+
+                camera.setReviveFocusBlend(1f)
+                camera.triggerLanding(0.95f)
+            }
         }
 
-        // Only now does actual gameplay resume.
+        player.updateHitboxes()
+
         if (t >= REVIVE_CINEMATIC_DURATION) {
-
             state = GameState.PLAYING
-
-            reviveCinematicTimer = 0f
-            reviveMerged = false
+            // Afterglow timers remain active; updatePlaying() continues them.
         }
     }
 
@@ -795,12 +857,27 @@ class GameWorld(
         dt: Float
     ) {
 
-        // Camera effects run in real time.
+        // Camera return, bubble fade and invulnerability are real-time effects.
+        if (reviveCameraReturnTimer > 0f) {
+            reviveCameraReturnTimer =
+                (reviveCameraReturnTimer - dt).coerceAtLeast(0f)
+            val p = reviveCameraReturnTimer / REVIVE_CAMERA_RETURN_SECONDS
+            camera.setReviveFocusBlend(p * p * (3f - 2f * p))
+        } else {
+            camera.setReviveFocusBlend(0f)
+        }
+
         camera.update(dt)
 
         if (invulnerabilityTimer > 0f) {
             invulnerabilityTimer =
                 (invulnerabilityTimer - dt).coerceAtLeast(0f)
+        }
+
+        if (reviveAfterglowTimer > 0f) {
+            reviveAfterglowTimer =
+                (reviveAfterglowTimer - dt).coerceAtLeast(0f)
+            reviveAfterglowElapsed += dt
         }
 
         // --------------------------------------------------------
@@ -1434,7 +1511,20 @@ class GameWorld(
         get() = scoreSystem.distanceMeters
 
     private companion object {
-        const val REVIVE_INVULNERABILITY_SECONDS = 2.5f
-        const val REVIVE_CINEMATIC_DURATION = 2.65f
+        const val REVIVE_STRIKE_TIME = 0.22f
+        const val REVIVE_LIFT_START = 0.38f
+        const val REVIVE_LIFT_APEX = 1.18f
+        const val REVIVE_DROP_START = 1.56f
+        const val REVIVE_LANDING_TIME = 2.30f
+        const val REVIVE_CINEMATIC_DURATION = 2.72f
+
+        const val REVIVE_MAX_LIFT = 148f
+        const val REVIVE_BUBBLE_GROW_START = 0.55f
+        const val REVIVE_BUBBLE_GROW_DURATION = 0.82f
+
+        const val REVIVE_CAMERA_IN_DURATION = 0.34f
+        const val REVIVE_CAMERA_RETURN_SECONDS = 0.72f
+        const val REVIVE_INVULNERABILITY_SECONDS = 2.75f
+        const val REVIVE_AFTERGLOW_SECONDS = 2.75f
     }
 }

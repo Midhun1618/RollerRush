@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+
+    <!-- Dark overlay -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#99000000" />
+
+    <!-- Main pause panel -->
+    <LinearLayout
+        android:id="@+id/pausePanel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:paddingStart="40dp"
+        android:paddingEnd="40dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="24dp"
+        android:background="@drawable/bg_dialog">
+
+        <!-- Title -->
+        <TextView
+            android:id="@+id/pauseTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="PAUSED"
+            android:textColor="#FFFFFF"
+            android:textSize="38sp"
+            android:fontFamily="@font/new_font"
+            android:gravity="center"
+            android:layout_marginBottom="22dp" />
+
+        <!-- Resume -->
+        <TextView
+            android:id="@+id/btnResume"
+            android:layout_width="250dp"
+            android:layout_height="58dp"
+            android:background="@drawable/green_claim_button_bg"
+            android:gravity="center"
+            android:text="RESUME"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:fontFamily="@font/new_font"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <!-- Restart -->
+        <TextView
+            android:id="@+id/btnRestart"
+            android:layout_width="250dp"
+            android:layout_height="58dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/blue_button_bg"
+            android:gravity="center"
+            android:text="RESTART"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:fontFamily="@font/new_font"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <!-- Home -->
+        <TextView
+            android:id="@+id/btnHome"
+            android:layout_width="250dp"
+            android:layout_height="58dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/blue_button_bg"
+            android:gravity="center"
+            android:text="HOME"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:fontFamily="@font/new_font"
+            android:clickable="true"
+            android:focusable="true" />
+
+    </LinearLayout>
+
+</FrameLayout>

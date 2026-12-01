@@ -34,20 +34,14 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
     // REVIVE CINEMATIC PAINTS
     // ------------------------------------------------------------
 
-    private val reviveBodyPaint =
+    private val reviveBubblePaint =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(
-                Color.rgb(255, 65, 85),
-                PorterDuff.Mode.SRC_ATOP
-            )
+            isFilterBitmap = true
         }
 
-    private val reviveSpiritPaint =
+    private val reviveThunderPaint =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = PorterDuffColorFilter(
-                Color.WHITE,
-                PorterDuff.Mode.SRC_ATOP
-            )
+            isFilterBitmap = true
         }
 
     private val reviveAuraPaint =
@@ -55,26 +49,8 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
             setShadowLayer(28f, 0f, 0f, Color.RED)
         }
 
-    private val reviveLightningPath = Path()
-
-    private val reviveLightningGlowPaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.RED
-            style = Paint.Style.STROKE
-            strokeWidth = 13f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            setShadowLayer(16f, 0f, 0f, Color.RED)
-        }
-
-    private val reviveLightningCorePaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
+    private val reviveBubbleDst = RectF()
+    private val reviveThunderDst = RectF()
 
     // ------------------------------------------------------------
     // MYSTERY REWARD BURST
@@ -507,12 +483,13 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         drawSpeedBoostEffect(canvas, world)
         drawMysteryBurst(canvas)
 
-        // Draw exactly one player representation above the gameplay entities.
-        if (world.reviveCinematicActive) {
+        // Revive effects sit behind the one real player rig.
+        if (world.reviveVisualActive) {
             drawReviveCinematic(canvas, world)
-        } else {
-            world.player.draw(canvas, bmpPaint)
         }
+
+        // The same player rig rises, hangs and lands; no spirit/clone is rendered.
+        world.player.draw(canvas, bmpPaint)
 
         // Landing dust in front of the skater so it is always visible.
         drawLandingDust(canvas)
@@ -1240,140 +1217,142 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
     }
 
 
-    private fun drawReviveLightning(
-        canvas: Canvas,
-        world: GameWorld
-    ) {
-
-        val progress = world.reviveCinematicProgress
-
-        if (progress > 0.15f) return
-
-        val fade = (
-                1f - progress / 0.15f
-                ).coerceIn(0f, 1f)
-
-        val targetX = world.player.bodyHitbox.centerX()
-        val targetY = world.player.bodyHitbox.centerY()
-
-        val startX = targetX + 35f
-        val startY = targetY - 260f
-
-        reviveLightningPath.reset()
-
-        reviveLightningPath.moveTo(startX, startY)
-
-        for (i in 1..7) {
-
-            val p = i / 7f
-
-            val jitter = if (i == 7) {
-                0f
-            } else {
-                sin(p * 43f + progress * 90f) * 20f
-            }
-
-            val x = startX + (targetX - startX) * p + jitter
-            val y = startY + (targetY - startY) * p
-
-            reviveLightningPath.lineTo(x, y)
-        }
-
-        reviveLightningGlowPaint.alpha = (255 * fade).toInt()
-        reviveLightningCorePaint.alpha = (255 * fade).toInt()
-
-        canvas.drawPath(
-            reviveLightningPath,
-            reviveLightningGlowPaint
-        )
-
-        canvas.drawPath(
-            reviveLightningPath,
-            reviveLightningCorePaint
-        )
-    }
     private fun drawReviveCinematic(
         canvas: Canvas,
         world: GameWorld
     ) {
-
-        val progress = world.reviveCinematicProgress
-
-        val glow = (
-                1f - ((progress - 0.68f) / 0.12f)
-                    .coerceIn(0f, 1f)
-                )
-
-        val pulse = 0.9f + sin(progress * 45f) * 0.1f
-
-        // Original body glows on the road.
-        if (glow > 0f) {
-
-            reviveAuraPaint.color = Color.argb(
-                (145f * glow).toInt(),
-                255, 20, 45
-            )
-
-            canvas.drawCircle(
-                world.player.bodyHitbox.centerX(),
-                world.player.bodyHitbox.centerY(),
-                48f * pulse,
-                reviveAuraPaint
-            )
-        }
-
-        // Crossfade the red body into the restored character.
-        val mergeBlend = (
-                (progress - 0.72f) / 0.06f
-                ).coerceIn(0f, 1f)
-
-        if (mergeBlend < 1f) {
-            reviveBodyPaint.alpha =
-                ((1f - mergeBlend) * 255f).toInt()
-
-            world.player.draw(canvas, reviveBodyPaint)
-        }
-
-        if (mergeBlend > 0f) {
-            bmpPaint.alpha = (mergeBlend * 255f).toInt()
-
-            world.player.draw(canvas, bmpPaint)
-
-            bmpPaint.alpha = 255
-        }
-
-        // Lightning hits the original body.
-        drawReviveLightning(canvas, world)
-
-        // Render the ascending spirit.
-        val alpha = world.reviveSpiritAlpha
-
-        if (alpha > 0) {
-
-            val spirit = world.reviveSpirit
-
-            reviveAuraPaint.color = Color.argb(
-                alpha / 2,
-                255, 50, 100
-            )
-
-            canvas.drawCircle(
-                spirit.x,
-                spirit.bottomY - 45f,
-                36f,
-                reviveAuraPaint
-            )
-
-            reviveSpiritPaint.alpha = alpha
-
-            spirit.draw(
-                canvas,
-                reviveSpiritPaint
-            )
-
-            reviveSpiritPaint.alpha = 255
+        drawReviveBubble(canvas, world)
+        if (world.reviveLightningActive) {
+            drawReviveLightning(canvas, world)
         }
     }
 
+    /** Expanding red bubble, always rendered behind the actual skater. */
+    private fun drawReviveBubble(
+        canvas: Canvas,
+        world: GameWorld
+    ) {
+        val alpha = world.reviveBubbleAlpha.coerceIn(0, 255)
+        if (alpha <= 0) return
+
+        val size = 190f * world.reviveBubbleScale
+        val centerX = world.player.x
+        val centerY = world.player.bottomY - 48f
+        val half = size * 0.5f
+
+        reviveAuraPaint.color = Color.argb(
+            (alpha * 0.24f).toInt(),
+            255,
+            20,
+            55
+        )
+        canvas.drawCircle(centerX, centerY, size * 0.42f, reviveAuraPaint)
+
+        reviveBubbleDst.set(
+            centerX - half,
+            centerY - half,
+            centerX + half,
+            centerY + half
+        )
+
+        reviveBubblePaint.alpha = alpha
+        canvas.drawBitmap(
+            assets.reviveBubbleBitmap,
+            null,
+            reviveBubbleDst,
+            reviveBubblePaint
+        )
+        reviveBubblePaint.alpha = 255
+    }
+
+    /**
+     * Draws the supplied thunder artwork. Its width is slightly compressed so
+     * the bright central bolt stays legible while it connects the skater to ground.
+     */
+    private fun drawThunderBolt(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        centerX: Float,
+        top: Float,
+        bottom: Float,
+        alpha: Int,
+        rotation: Float
+    ) {
+        val height = (bottom - top).coerceAtLeast(1f)
+        val width = height * 0.62f
+        val centerY = (top + bottom) * 0.5f
+
+        reviveThunderDst.set(
+            centerX - width * 0.5f,
+            top,
+            centerX + width * 0.5f,
+            bottom
+        )
+
+        reviveThunderPaint.alpha = alpha.coerceIn(0, 255)
+        canvas.save()
+        canvas.rotate(rotation, centerX, centerY)
+        canvas.drawBitmap(bitmap, null, reviveThunderDst, reviveThunderPaint)
+        canvas.restore()
+        reviveThunderPaint.alpha = 255
+    }
+
+    /** Initial overhead strike followed by flickering ground-to-player arcs. */
+    private fun drawReviveLightning(
+        canvas: Canvas,
+        world: GameWorld
+    ) {
+        val time = world.reviveVisualTime
+        val player = world.player
+        val frames = assets.reviveThunderFrames
+        val phase = floor(time * 19f).toInt()
+
+        // The first large bolt drops from above and hits the skater.
+        if (time < 0.56f) {
+            val fade = when {
+                time < 0.30f -> 1f
+                else -> (1f - (time - 0.30f) / 0.26f).coerceIn(0f, 1f)
+            }
+            val frame = frames[(phase % frames.size).coerceIn(0, frames.lastIndex)]
+            drawThunderBolt(
+                canvas = canvas,
+                bitmap = frame,
+                centerX = player.x + 12f,
+                top = player.bottomY - 220f,
+                bottom = player.bottomY + 28f,
+                alpha = (235f * fade).toInt(),
+                rotation = -4f
+            )
+        }
+
+        // During lift and suspension, short-lived side bolts connect the body to the road.
+        if (time >= 0.52f) {
+            for (i in 0..2) {
+                val flicker = sin(time * 23f + i * 2.35f)
+                if (flicker < -0.12f) continue
+
+                val top = player.bottomY - 55f
+                val bottom = Constants.GROUND_Y + 14f
+                val offset = when (i) {
+                    0 -> -58f
+                    1 -> 55f
+                    else -> 8f
+                } + sin(time * 6f + i * 1.7f) * 10f
+
+                val frameIndex = ((phase + i * 2) % frames.size + frames.size) % frames.size
+                val alpha = (105f + (flicker + 1f) * 62f).toInt()
+
+                drawThunderBolt(
+                    canvas = canvas,
+                    bitmap = frames[frameIndex],
+                    centerX = player.x + offset,
+                    top = top,
+                    bottom = bottom,
+                    alpha = alpha,
+                    rotation = (i - 1) * 5f
+                )
+            }
+        }
+    }
 
 }

@@ -63,6 +63,10 @@ class AssetManager(private val context: Context) {
 
     lateinit var mysteryBubbleBitmap: Bitmap
         private set
+    lateinit var reviveBubbleBitmap: Bitmap
+        private set
+    lateinit var reviveThunderFrames: Array<Bitmap>
+        private set
     lateinit var landingSmokeBitmap: Bitmap
         private set
     lateinit var mysteryBurstFrames: Array<Bitmap>
@@ -185,6 +189,22 @@ class AssetManager(private val context: Context) {
             (54f * Constants.BITMAP_SCALE).toInt(),
             (54f * Constants.BITMAP_SCALE).toInt()
         ) { _, _, _ -> }
+
+        // Revive scene artwork. The source files are transparent WebP images.
+        reviveBubbleBitmap = make(
+            "effects/revive_bubble.webp",
+            (220f * Constants.BITMAP_SCALE).toInt(),
+            (220f * Constants.BITMAP_SCALE).toInt()
+        ) { _, _, _ -> }
+
+        // All three thunder assets share a portrait aspect ratio (1080 x 1350).
+        reviveThunderFrames = Array(3) { index ->
+            make(
+                "effects/revive_thunder_${index + 1}.webp",
+                (120f * Constants.BITMAP_SCALE).toInt(),
+                (150f * Constants.BITMAP_SCALE).toInt()
+            ) { _, _, _ -> }
+        }
         // Mystery reward burst animation frames.
         val mysteryBurstSize =
             (128f * Constants.BITMAP_SCALE).toInt().coerceAtLeast(1)
@@ -552,7 +572,8 @@ class AssetManager(private val context: Context) {
             midBackground,
             groundTile,
             landingSmokeBitmap,
-            introBackground
+            introBackground,
+            reviveBubbleBitmap
         ).forEach { bitmap ->
             if (!bitmap.isRecycled) {
                 bitmap.recycle()
@@ -573,6 +594,12 @@ class AssetManager(private val context: Context) {
                 if (!bitmap.isRecycled) {
                     bitmap.recycle()
                 }
+            }
+        }
+
+        if (::reviveThunderFrames.isInitialized) {
+            reviveThunderFrames.forEach { bitmap ->
+                if (!bitmap.isRecycled) bitmap.recycle()
             }
         }
         if (::pigeonIdleFrames.isInitialized) {

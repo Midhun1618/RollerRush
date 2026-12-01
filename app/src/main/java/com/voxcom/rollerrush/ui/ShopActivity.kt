@@ -395,7 +395,7 @@ class ShopActivity : AppCompatActivity() {
         val skatePanel = findViewById<View>(R.id.linearLayout6)
         val infoName = findViewById<TextView>(R.id.InfoName)
         val infoDesc = findViewById<TextView>(R.id.InfoDesc)
-        val infoImage = findViewById<ImageView>(R.id.skateImage)
+        val infoImage = infoOverlay.findViewById<ImageView>(R.id.skateImage)
         val infoPrice = findViewById<TextView>(R.id.InfoPrice)
 
         val speedProgress = findViewById<ProgressBar>(R.id.infoSpeedProgress)

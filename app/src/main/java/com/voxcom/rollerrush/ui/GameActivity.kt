@@ -34,6 +34,8 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import android.view.animation.LinearInterpolator
+import android.widget.ProgressBar
 
 @Suppress("DEPRECATION")
 class GameActivity : BaseActivity(), GameView.Listener {
@@ -64,11 +66,15 @@ class GameActivity : BaseActivity(), GameView.Listener {
     private var reviveCost = 1
     private var reviveAdLoading = false
 
+    private var reviveCostView: TextView? = null
+    private var reviveCountdownProgress: ProgressBar? = null
+
+    private lateinit var reviveDarkOverlay: ImageView
+    private var reviveDarkOverlayAnimator: ValueAnimator? = null
+
     private val reviveRewardedAdUnitId = "ca-app-pub-5608962073439724/8749680876"
 
-    // -------------------------------------------------------------------------
     // Activity creation and overlay setup
-    // -------------------------------------------------------------------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,8 +92,23 @@ class GameActivity : BaseActivity(), GameView.Listener {
             it.listener = this
         }
 
+        // Full-screen dark overlay behind the revive dialog.
+        reviveDarkOverlay = ImageView(this).apply {
+            setImageResource(R.drawable.gameover_darkscreen)
+            scaleType = ImageView.ScaleType.FIT_XY
+
+            alpha = 0f
+            visibility = View.GONE
+
+            isClickable = false
+            isFocusable = false
+
+            importantForAccessibility =
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
         root.addView(
-            gameView,
+            reviveDarkOverlay,
             fullScreenParams()
         )
 
@@ -298,9 +319,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Revive countdown
-    // -------------------------------------------------------------------------
 
     private fun startReviveCountdown(
         durationMillis: Long = REVIVE_COUNTDOWN_DURATION
@@ -316,34 +335,42 @@ class GameActivity : BaseActivity(), GameView.Listener {
             return
         }
 
-        reviveCountdownRemaining = durationMillis.coerceAtLeast(0L)
+        reviveCountdownRemaining =
+            durationMillis.coerceAtLeast(0L)
+
+        updateReviveCountdownUi(reviveCountdownRemaining)
 
         if (reviveCountdownRemaining <= 0L) {
             declineReviveAndEndRun()
             return
         }
 
+        // Start darkening the screen over the same duration.
+        animateReviveDarkOverlay(reviveCountdownRemaining)
+
         reviveCountdownEndAt =
-            SystemClock.elapsedRealtime() + reviveCountdownRemaining
+            SystemClock.elapsedRealtime() +
+                    reviveCountdownRemaining
 
         reviveCountdownTimer = object : CountDownTimer(
             reviveCountdownRemaining,
             100L
         ) {
+
             override fun onTick(millisUntilFinished: Long) {
                 reviveCountdownRemaining = millisUntilFinished
 
-                val seconds = (
-                        (millisUntilFinished + 999L) / 1000L
-                        ).toInt()
-
-                reviveCountdownView?.text = "GAME OVER IN ${seconds}s"
+                updateReviveCountdownUi(
+                    millisUntilFinished
+                )
             }
 
             override fun onFinish() {
                 reviveCountdownTimer = null
                 reviveCountdownEndAt = 0L
                 reviveCountdownRemaining = 0L
+
+                updateReviveCountdownUi(0L)
 
                 if (
                     reviveDialog?.isShowing == true &&
@@ -357,6 +384,26 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }.start()
     }
 
+    private fun restartReviveCountdown() {
+        cancelReviveCountdown()
+
+        reviveCountdownRemaining =
+            REVIVE_COUNTDOWN_DURATION
+
+        // Reset the image to fully transparent.
+        resetReviveDarkOverlay()
+
+        // Reset progress bar to full.
+        updateReviveCountdownUi(
+            REVIVE_COUNTDOWN_DURATION
+        )
+
+        // Start again from 8 seconds and alpha 0.
+        startReviveCountdown(
+            REVIVE_COUNTDOWN_DURATION
+        )
+    }
+
     /**
      * Stops the countdown while preserving the time remaining.
      * Used while a rewarded ad is loading or being displayed.
@@ -365,12 +412,21 @@ class GameActivity : BaseActivity(), GameView.Listener {
         val timer = reviveCountdownTimer ?: return
 
         reviveCountdownRemaining = (
-                reviveCountdownEndAt - SystemClock.elapsedRealtime()
+                reviveCountdownEndAt -
+                        SystemClock.elapsedRealtime()
                 ).coerceAtLeast(0L)
 
         timer.cancel()
+
         reviveCountdownTimer = null
         reviveCountdownEndAt = 0L
+
+        updateReviveCountdownUi(
+            reviveCountdownRemaining
+        )
+
+        // Freeze background opacity at its current value.
+        pauseReviveDarkOverlay()
     }
 
     private fun resumeReviveCountdown() {
@@ -413,6 +469,8 @@ class GameActivity : BaseActivity(), GameView.Listener {
             return
         }
 
+        hideReviveDarkOverlay()
+
         cancelReviveCountdown(reset = true)
         reviveDialog?.dismiss()
         reviveDialog = null
@@ -423,7 +481,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
     }
 
     private fun declineReviveAndEndRun() {
-        cancelReviveCountdown(reset = true)
+        hideReviveDarkOverlay()
 
         reviveDialog?.dismiss()
         reviveDialog = null
@@ -461,9 +519,12 @@ class GameActivity : BaseActivity(), GameView.Listener {
                     ad.fullScreenContentCallback = object : FullScreenContentCallback() {
                         override fun onAdDismissedFullScreenContent() {
                             reviveAdLoading = false
+
                             runOnUiThread {
                                 refreshReviveDialog()
-                                resumeReviveCountdown()
+
+                                // Returning from the ad starts a fresh revive opportunity.
+                                restartReviveCountdown()
                             }
                         }
 
@@ -697,6 +758,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
     override fun onDestroy() {
         cancelReviveCountdown(reset = true)
+        hideReviveDarkOverlay()
 
         boosterAlertAnimator?.cancel()
         boosterAlertAnimator = null
@@ -737,6 +799,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
 
         gameOverHandled = true
 
+        hideReviveDarkOverlay()
         cancelReviveCountdown(reset = true)
         reviveDialog?.dismiss()
         reviveDialog = null
@@ -891,8 +954,97 @@ class GameActivity : BaseActivity(), GameView.Listener {
         finish()
     }
 
+    private fun showReviveDarkOverlay() {
+        reviveDarkOverlayAnimator?.cancel()
+        reviveDarkOverlayAnimator = null
+
+        reviveDarkOverlay.alpha = 0f
+        reviveDarkOverlay.visibility = View.VISIBLE
+
+        // Keep it above gameplay but below the Dialog window.
+        reviveDarkOverlay.bringToFront()
+    }
+
+    private fun animateReviveDarkOverlay(durationMillis: Long) {
+        if (reviveDarkOverlay.visibility != View.VISIBLE) return
+
+        reviveDarkOverlayAnimator?.cancel()
+
+        val startAlpha = reviveDarkOverlay.alpha
+            .coerceIn(0f, REVIVE_DARK_OVERLAY_MAX_ALPHA)
+
+        val remaining = durationMillis.coerceAtLeast(0L)
+
+        if (remaining == 0L) {
+            reviveDarkOverlay.alpha =
+                REVIVE_DARK_OVERLAY_MAX_ALPHA
+            return
+        }
+
+        reviveDarkOverlayAnimator = ValueAnimator.ofFloat(
+            startAlpha,
+            REVIVE_DARK_OVERLAY_MAX_ALPHA
+        ).apply {
+
+            duration = remaining
+            interpolator = LinearInterpolator()
+
+            addUpdateListener { animator ->
+                reviveDarkOverlay.alpha =
+                    animator.animatedValue as Float
+            }
+
+            start()
+        }
+    }
+
+    private fun pauseReviveDarkOverlay() {
+        reviveDarkOverlayAnimator?.cancel()
+        reviveDarkOverlayAnimator = null
+    }
+
+    private fun resetReviveDarkOverlay() {
+        pauseReviveDarkOverlay()
+
+        if (::reviveDarkOverlay.isInitialized) {
+            reviveDarkOverlay.alpha = 0f
+        }
+    }
+
+    private fun hideReviveDarkOverlay() {
+        resetReviveDarkOverlay()
+
+        if (::reviveDarkOverlay.isInitialized) {
+            reviveDarkOverlay.visibility = View.GONE
+        }
+    }
+
+    private fun updateReviveCountdownUi(
+        millisRemaining: Long
+    ) {
+        val remaining = millisRemaining.coerceIn(
+            0L,
+            REVIVE_COUNTDOWN_DURATION
+        )
+
+        val seconds = (
+                (remaining + 999L) / 1000L
+                ).toInt()
+
+        reviveCountdownView?.text = "${seconds}s"
+
+        reviveCountdownProgress?.apply {
+            max = 1000
+
+            progress = (
+                    remaining * 1000L /
+                            REVIVE_COUNTDOWN_DURATION
+                    ).toInt().coerceIn(0, 1000)
+        }
+    }
     private companion object {
         const val REQ_PAUSE = 1
         const val REVIVE_COUNTDOWN_DURATION = 8_000L
+        const val REVIVE_DARK_OVERLAY_MAX_ALPHA = 0.90f
     }
 }
