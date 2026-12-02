@@ -5,6 +5,7 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_revive_dialog"
     android:orientation="vertical"
+    android:gravity="center_horizontal"
     android:paddingHorizontal="45dp"
     android:paddingVertical="35dp">
 
@@ -64,12 +65,61 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:fontFamily="@font/new_font"
-        android:text="You're not done yet. Jump back into the race!"
+        android:text="You're not done yet - Jump back into the race!"
         android:textColor="#E2CDD2"
         android:textSize="13sp" />
 
+
+
     <LinearLayout
         android:layout_width="match_parent"
+        android:layout_height="65dp"
+        android:layout_marginTop="12dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnRevive"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:fontFamily="@font/new_font"
+            android:background="@drawable/bg_revive_primary_button"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="0dp"
+            android:layout_marginHorizontal="30dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:stateListAnimator="@null"
+            android:text="REVIVE • 1 RUBY"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnReviveAd"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="9dp"
+            android:layout_weight="1"
+            android:fontFamily="@font/new_font"
+            android:layout_marginHorizontal="30dp"
+            android:background="@drawable/watch_ad_button"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:stateListAnimator="@null"
+            android:text="WATCH AD • +3 RUBIES"
+            android:textAllCaps="false"
+            android:textColor="#CE213B"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="wrap_content"
         android:layout_height="56dp"
         android:layout_marginTop="14dp"
         android:gravity="center_vertical"
@@ -95,8 +145,8 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
                 android:fontFamily="@font/new_font"
-                android:text="YOUR RUSH RUBIES"
-                android:textColor="#D0DAE9"
+                android:text="YOU HAVE"
+                android:textColor="#CDE1FF"
                 android:textSize="10sp"
                 android:textStyle="bold" />
 
@@ -105,6 +155,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="0"
+                android:fontFamily="@font/count_font"
                 android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold" />
@@ -113,6 +164,7 @@
         <View
             android:layout_width="1dp"
             android:layout_height="32dp"
+            android:layout_marginStart="8dp"
             android:background="#40506A" />
 
         <LinearLayout
@@ -137,58 +189,10 @@
                 android:layout_height="wrap_content"
                 android:text="1 RUBY"
                 android:fontFamily="@font/new_font"
-                android:textColor="#FFD16A"
-                android:textSize="16sp"
+                android:textColor="#FF0342"
+                android:textSize="20sp"
                 android:textStyle="bold" />
         </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnRevive"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:fontFamily="@font/new_font"
-            android:background="@drawable/bg_revive_primary_button"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="0dp"
-            android:layout_marginHorizontal="30dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:stateListAnimator="@null"
-            android:text="REVIVE • 1 RUBY"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <Button
-            android:id="@+id/btnReviveAd"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="9dp"
-            android:layout_weight="1"
-            android:fontFamily="@font/new_font"
-            android:layout_marginHorizontal="30dp"
-            android:background="@drawable/watch_ad_button"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="0dp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:stateListAnimator="@null"
-            android:text="WATCH AD • +3 RUBIES"
-            android:textAllCaps="false"
-            android:textColor="#CE213B"
-            android:textSize="12sp"
-            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout

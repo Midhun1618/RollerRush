@@ -28,12 +28,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import android.view.animation.LinearInterpolator
 import android.widget.ProgressBar
 
@@ -72,7 +66,6 @@ class GameActivity : BaseActivity(), GameView.Listener {
     private lateinit var reviveDarkOverlay: ImageView
     private var reviveDarkOverlayAnimator: ValueAnimator? = null
 
-    private val reviveRewardedAdUnitId = "ca-app-pub-5608962073439724/8749680876"
 
     // Activity creation and overlay setup
 
@@ -160,6 +153,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
         )
 
         setContentView(root)
+        app.rewardedAdManager.preload()
     }
 
     private fun createOverlay(resourceId: Int): ImageView {
@@ -484,95 +478,79 @@ class GameActivity : BaseActivity(), GameView.Listener {
         gameView.declineRevive()
     }
 
-    private fun loadReviveRewardedAd() {
-        if (reviveAdLoading || reviveDialog?.isShowing != true) return
 
-        // Do not let the revive timeout expire while the ad is loading
-        // or while the user is watching the rewarded ad.
+    private fun loadReviveRewardedAd() {
+        if (
+            reviveAdLoading ||
+            reviveDialog?.isShowing != true
+        ) return
+
+        // Pause the timeout while the ad is loading or playing.
         pauseReviveCountdown()
 
         reviveAdLoading = true
         refreshReviveDialog()
 
-        RewardedAd.load(
-            this,
-            reviveRewardedAdUnitId,
-            AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedAd) {
-                    if (isFinishing || isDestroyed || reviveDialog?.isShowing != true) {
-                        reviveAdLoading = false
-                        return
-                    }
+        app.rewardedAdManager.show(
+            activity = this,
 
-                    var rewardGranted = false
+            canShow = {
+                reviveDialog?.isShowing == true &&
+                        reviveAdLoading
+            },
 
-                    ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-                        override fun onAdDismissedFullScreenContent() {
-                            reviveAdLoading = false
+            onReward = {
+                app.playerData.addRushRubies(3)
 
-                            runOnUiThread {
-                                refreshReviveDialog()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        refreshReviveDialog()
 
-                                // Returning from the ad starts a fresh revive opportunity.
-                                restartReviveCountdown()
-                            }
-                        }
-
-                        override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                            reviveAdLoading = false
-                            runOnUiThread {
-                                refreshReviveDialog()
-                                resumeReviveCountdown()
-
-                                if (!isFinishing && !isDestroyed) {
-                                    RollerRushNotification.show(
-                                        this@GameActivity,
-                                        "Unable to show ad. Try again.",
-                                        RollerRushNotification.Type.WARNING
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    ad.show(this@GameActivity) {
-                        // Google invokes this only after the user earns the reward.
-                        if (rewardGranted) return@show
-                        rewardGranted = true
-                        app.playerData.addRushRubies(3)
-
-                        runOnUiThread {
-                            refreshReviveDialog()
-                            if (!isFinishing && !isDestroyed) {
-                                RollerRushNotification.show(
-                                    this@GameActivity,
-                                    "+3 Rush Rubies earned!",
-                                    RollerRushNotification.Type.SUCCESS
-                                )
-                            }
-                        }
+                        RollerRushNotification.show(
+                            this,
+                            "+3 Rush Rubies earned!",
+                            RollerRushNotification.Type.SUCCESS
+                        )
                     }
                 }
+            },
 
-                override fun onAdFailedToLoad(adError: LoadAdError) {
+            onDismissed = {
+                runOnUiThread {
                     reviveAdLoading = false
-                    runOnUiThread {
-                        refreshReviveDialog()
-                        resumeReviveCountdown()
 
-                        if (!isFinishing && !isDestroyed) {
-                            RollerRushNotification.show(
-                                this@GameActivity,
-                                "Ad unavailable. Please try again.",
-                                RollerRushNotification.Type.WARNING
-                            )
-                        }
+                    refreshReviveDialog()
+
+                    // Fresh 8-second countdown after returning.
+                    restartReviveCountdown()
+                }
+            },
+
+            onUnavailable = { error ->
+                runOnUiThread {
+                    reviveAdLoading = false
+
+                    refreshReviveDialog()
+
+                    resumeReviveCountdown()
+
+                    if (!isFinishing && !isDestroyed) {
+                        RollerRushNotification.show(
+                            this,
+                            "Ad unavailable. Please try again.",
+                            RollerRushNotification.Type.WARNING
+                        )
                     }
+
+                    android.util.Log.e(
+                        "RollerRushAds",
+                        error
+                    )
                 }
             }
         )
     }
+
 
 
     private fun showBoosterAlert() {

@@ -43,10 +43,10 @@ class SpawnSystem {
         timer = Constants.FIRST_SPAWN_DELAY
         powerUpTimer = Constants.SPEED_BOOST_SPAWN_MIN
 
-        nextRushRubyDistance = rng.nextInt(1000, 2001)
+        nextRushRubyDistance = rng.nextInt(1000, 3001)
 
         mysteryBubbleSpawned = false
-        nextMysteryBubbleDistance = rng.nextInt(202, 303)
+        nextMysteryBubbleDistance = rng.nextInt(555, 5555)
     }
 
     fun update(dt: Float, world: GameWorld) {

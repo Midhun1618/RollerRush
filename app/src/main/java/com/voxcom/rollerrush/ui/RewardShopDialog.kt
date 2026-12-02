@@ -10,15 +10,10 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.voxcom.rollerrush.R
 import com.voxcom.rollerrush.data.PlayerData
 import java.util.concurrent.TimeUnit
+import com.voxcom.rollerrush.RollerRushApp
 
 class RewardShopDialog(
     private val activity: Activity,
@@ -40,7 +35,6 @@ class RewardShopDialog(
 
     // Google test rewarded ad unit.
     // Replace with production ID only after testing.
-    private val rewardedAdUnitId = "ca-app-pub-5608962073439724/8749680876"
 
     fun show() {
         if (activity.isFinishing || activity.isDestroyed) return
@@ -172,120 +166,92 @@ class RewardShopDialog(
         setDialogWidth(confirmDialog, 0.60f)
     }
 
+
     private fun loadRewardedAd(
         isRuby: Boolean,
         confirmDialog: Dialog,
         watchButton: Button
     ) {
+        val ads = (
+                activity.application as RollerRushApp
+                ).rewardedAdManager
 
-        val adRequest = AdRequest.Builder().build()
+        watchButton.isEnabled = false
+        watchButton.text = "LOADING AD..."
 
-        RewardedAd.load(
-            activity,
-            rewardedAdUnitId,
-            adRequest,
-            object : RewardedAdLoadCallback() {
+        var rewardEarned = false
 
-                override fun onAdLoaded(ad: RewardedAd) {
+        ads.show(
+            activity = activity,
 
-                    if (activity.isFinishing ||
-                        activity.isDestroyed ||
-                        !confirmDialog.isShowing
-                    ) {
-                        return
-                    }
+            canShow = {
+                confirmDialog.isShowing
+            },
 
+            onReward = {
+                rewardEarned = true
+
+                if (isRuby) {
+                    playerData.addRushRubies(1)
+                    setCooldown(RUBY_KEY)
+                } else {
+                    playerData.addCoins(500)
+                    setCooldown(COIN_KEY)
+                }
+
+                onBalancesChanged()
+            },
+
+            onDismissed = {
+                confirmDialog.dismiss()
+
+                if (rewardEarned) {
+                    shopDialog?.dismiss()
+
+                    handler.postDelayed({
+                        if (
+                            !activity.isFinishing &&
+                            !activity.isDestroyed
+                        ) {
+                            RollerRushNotification.show(
+                                activity,
+                                if (isRuby) {
+                                    "+1 Rush Ruby earned!"
+                                } else {
+                                    "+500 Rush Coins earned!"
+                                },
+                                RollerRushNotification.Type.SUCCESS
+                            )
+                        }
+                    }, 500L)
+                }
+            },
+
+            onUnavailable = { error ->
+                if (confirmDialog.isShowing) {
                     watchButton.isEnabled = true
-                    watchButton.text = "WATCH AD"
-
-                    var rewardEarned = false
-
-                    ad.fullScreenContentCallback =
-                        object : FullScreenContentCallback() {
-
-                            override fun onAdDismissedFullScreenContent() {
-
-                                confirmDialog.dismiss()
-
-                                if (rewardEarned) {
-
-                                    shopDialog?.dismiss()
-
-                                    handler.postDelayed({
-
-                                        if (!activity.isFinishing &&
-                                            !activity.isDestroyed
-                                        ) {
-                                            RollerRushNotification.show(
-                                                activity,
-                                                if (isRuby)
-                                                    "+1 Rush Ruby earned!"
-                                                else
-                                                    "+500 Rush Coins earned!",
-                                                RollerRushNotification.Type.SUCCESS
-                                            )
-                                        }
-
-                                    }, 500L)
-                                }
-                            }
-
-                            override fun onAdFailedToShowFullScreenContent(
-                                adError: AdError
-                            ) {
-
-                                confirmDialog.dismiss()
-
-                                if (!activity.isFinishing &&
-                                    !activity.isDestroyed
-                                ) {
-                                    RollerRushNotification.show(
-                                        activity,
-                                        "Unable to show ad. Try again.",
-                                        RollerRushNotification.Type.WARNING
-                                    )
-                                }
-                            }
-                        }
-
-                    ad.show(activity) {
-
-                        // Google confirms that the user earned the reward.
-                        rewardEarned = true
-
-                        if (isRuby) {
-                            playerData.addRushRubies(1)
-                            setCooldown(RUBY_KEY)
-                        } else {
-                            playerData.addCoins(500)
-                            setCooldown(COIN_KEY)
-                        }
-
-                        onBalancesChanged()
-                    }
+                    watchButton.text = "TRY AGAIN"
                 }
 
-                override fun onAdFailedToLoad(
-                    adError: LoadAdError
+                if (
+                    !activity.isFinishing &&
+                    !activity.isDestroyed
                 ) {
-
-                    if (!activity.isFinishing &&
-                        !activity.isDestroyed
-                    ) {
-
-                        watchButton.isEnabled = true
-                        watchButton.text = "TRY AGAIN"
-
-                        RollerRushNotification.show(
-                            activity,
-                            "Ad unavailable. Please try again.",
-                            RollerRushNotification.Type.WARNING
-                        )
-                    }
+                    RollerRushNotification.show(
+                        activity,
+                        "Ad unavailable. Please try again.",
+                        RollerRushNotification.Type.WARNING
+                    )
                 }
+
+                android.util.Log.e(
+                    "RollerRushAds",
+                    error
+                )
             }
         )
     }
+
 
     private fun setDialogWidth(
         dialog: Dialog?,

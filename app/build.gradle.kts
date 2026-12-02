@@ -12,8 +12,8 @@ android {
         applicationId = "com.voxcom.rollerrush"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 12
+        versionName = "0.1.9"
     }
 
     buildTypes {

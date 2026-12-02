@@ -17,7 +17,7 @@ class PlayerController(private val player: Player, var stats: SkateStats) {
     private var jumpAnticipationStarted = false
 
     companion object {
-        private const val JUMP_CROUCH_DELAY = 0.10f
+        private const val JUMP_CROUCH_DELAY = 0.05f
     }
 
     fun requestJump() = jumpRequested.set(true)

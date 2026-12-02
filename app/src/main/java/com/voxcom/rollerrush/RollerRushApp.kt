@@ -10,6 +10,7 @@ import com.voxcom.rollerrush.data.InventoryData
 import com.voxcom.rollerrush.data.PlayerData
 import com.voxcom.rollerrush.utils.AssetManager
 import com.google.android.gms.ads.MobileAds
+import com.voxcom.rollerrush.ads.RewardedAdManager
 
 
 class RollerRushApp : Application() {
@@ -25,10 +26,17 @@ class RollerRushApp : Application() {
         private set
     lateinit var bgmManager: BgmManager
         private set
+    lateinit var rewardedAdManager: RewardedAdManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
-        MobileAds.initialize(this) {}
+
+        rewardedAdManager = RewardedAdManager(this)
+
+        MobileAds.initialize(this) {
+            rewardedAdManager.onSdkInitialized()
+        }
         prefs = GamePreferences(this)
         playerData = PlayerData(prefs)
         inventory = InventoryData(prefs)
