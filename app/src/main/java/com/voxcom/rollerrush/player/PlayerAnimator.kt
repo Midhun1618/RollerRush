@@ -720,39 +720,53 @@ class PlayerAnimator(private val player: Player) {
         boostBlend = 0f
     }
 
-    fun updateReviveHanging(time: Float) {
-        val sway = sin(time * 4.6f)
-        val slowSway = sin(time * 2.7f + 0.8f)
-        val flutter = sin(time * 7.2f)
+    /**
+     * Limp "lifted by the chest" pose: chest pushed up, head thrown back,
+     * arms and legs dangling loosely with a slow sway and a tiny electric tremble.
+     * [toHero] (0..1) blends into the run-intro pose during the free fall so the
+     * skater touches down exactly in the intro stance.
+     */
+    fun updateReviveHanging(time: Float, toHero: Float = 0f) {
+        val sway = sin(time * 3.4f)
+        val slowSway = sin(time * 2.1f + 0.8f)
+        val flutter = sin(time * 6.5f)
+        val tremble = sin(time * 33f)
 
         setBody(
             reviveHangPose,
-            3f + sway * 3.5f,
-            -9f + slowSway * 3f,
-            sway * 2.5f,
-            -5f + flutter * 1.7f
+            -13f + slowSway * 2.5f,
+            -40f + flutter * 3f + tremble * 1.2f,
+            -1f + sway * 1.5f,
+            -5f + flutter * 1.0f
         )
 
+        // Legs hang almost straight down, knees slightly soft, toes drooping.
         setLegs(
             reviveHangPose,
-            -12f + sway * 8f,
-            34f + sin(time * 3.8f + 0.5f) * 8f,
-            5f + sway * 7f,
-            12f - sway * 7f,
-            26f + sin(time * 3.5f + 1.2f) * 7f,
-            -4f - sway * 6f
+            5f + sway * 6f,
+            14f + sin(time * 2.9f + 0.5f) * 6f,
+            18f + sway * 5f,
+            -3f - sway * 6f,
+            20f + sin(time * 3.1f + 1.2f) * 6f,
+            24f - sway * 5f
         )
 
+        // Arms hang loose beside the body and drift independently.
         setArms(
             reviveHangPose,
-            -112f + sin(time * 4.0f + 0.3f) * 11f,
-            22f + sin(time * 5.0f) * 10f,
-            -126f + sin(time * 4.3f + 1f) * 10f,
-            32f - sin(time * 4.7f + 0.7f) * 10f
+            14f + sin(time * 2.6f + 0.3f) * 9f,
+            16f + sin(time * 3.3f) * 8f,
+            6f + sin(time * 2.9f + 1.0f) * 9f,
+            20f - sin(time * 3.6f + 0.7f) * 8f
         )
 
-        val blend = smooth(time / 0.28f)
-        out.lerp(crashPose, reviveHangPose, blend)
+        if (toHero > 0f) {
+            out.lerp(reviveHangPose, heroPose, smooth(toHero))
+        } else {
+            // Crash pose -> limp pose while the strike hits and the lift begins.
+            val blend = smooth((time - 0.30f) / 0.45f)
+            out.lerp(crashPose, reviveHangPose, blend)
+        }
         apply(out)
         state = AnimationState.JUMPING
     }
@@ -803,8 +817,7 @@ class PlayerAnimator(private val player: Player) {
         const val JUMP_CROUCH_DURATION = 0.10f
         const val JUMP_EXTENSION_DURATION = 0.18f
 
-        const val JUMP_TOTAL_TRANSITION =
-            JUMP_CROUCH_DURATION + JUMP_EXTENSION_DURATION
+        const val JUMP_TOTAL_TRANSITION = JUMP_CROUCH_DURATION + JUMP_EXTENSION_DURATION
 
         const val LAND_RECOVER_RATE = 5.2f
     }

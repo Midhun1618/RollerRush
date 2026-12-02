@@ -188,25 +188,40 @@ class GameWorld(
         get() = (reviveCinematicTimer / REVIVE_CINEMATIC_DURATION)
             .coerceIn(0f, 1f)
 
-    /** Time used by the flickering lightning artwork. */
+    /** Continuous clock for the lightning / bubble visuals (no jump at hand-over). */
     val reviveVisualTime: Float
         get() = if (reviveCinematicActive) {
             reviveCinematicTimer
         } else {
-            REVIVE_CINEMATIC_DURATION + reviveAfterglowElapsed
+            REVIVE_LANDING_TIME + reviveAfterglowElapsed
         }
 
-    /** Bubble grows around the floating skater and then stays full-size while fading. */
+    /** Bubble spin in degrees; the renderer rotates the bubble art with this. */
+    val reviveBubbleSpin: Float
+        get() = reviveVisualTime * 70f
+
+    /**
+     * Grows around the lifted skater, holds full size, then during the cooldown
+     * stays full until the last moment and shrinks rapidly to nothing.
+     */
     val reviveBubbleScale: Float
-        get() = if (reviveCinematicActive) {
-            val p = ((reviveCinematicTimer - REVIVE_BUBBLE_GROW_START) /
-                    REVIVE_BUBBLE_GROW_DURATION).coerceIn(0f, 1f)
-            val eased = p * p * (3f - 2f * p)
-            0.12f + 1.08f * eased
-        } else {
-            1.20f
+        get() = when {
+            reviveCinematicActive && !reviveHasLanded -> {
+                val p = ((reviveCinematicTimer - REVIVE_BUBBLE_GROW_START) /
+                        REVIVE_BUBBLE_GROW_DURATION).coerceIn(0f, 1f)
+                val eased = p * p * (3f - 2f * p)
+                0.12f + 1.08f * eased
+            }
+            reviveAfterglowTimer in 0.0001f..REVIVE_BUBBLE_SHRINK_SECONDS -> {
+                val q = 1f - reviveAfterglowTimer / REVIVE_BUBBLE_SHRINK_SECONDS
+                1.20f * (1f - q) * (1f - q)
+            }
+            reviveAfterglowTimer > REVIVE_BUBBLE_SHRINK_SECONDS -> 1.20f
+            reviveCinematicActive -> 1.20f
+            else -> 0f
         }
 
+    /** Fades in while growing, then fades out across the cooldown (2.75 s), then vanishes. */
     val reviveBubbleAlpha: Int
         get() = when {
             reviveCinematicActive && !reviveHasLanded -> {
@@ -214,16 +229,56 @@ class GameWorld(
                         0.24f).coerceIn(0f, 1f)
                 (255f * p).toInt()
             }
+            reviveAfterglowTimer > REVIVE_BUBBLE_SHRINK_SECONDS -> {
+                val total = REVIVE_AFTERGLOW_SECONDS
+                val f = ((total - reviveAfterglowTimer) /
+                        (total - REVIVE_BUBBLE_SHRINK_SECONDS)).coerceIn(0f, 1f)
+                (255f * (1f - 0.82f * f)).toInt()
+            }
             reviveAfterglowTimer > 0f ->
-                (255f * reviveAfterglowTimer / REVIVE_AFTERGLOW_SECONDS)
-                    .toInt().coerceIn(0, 255)
+                (46f * reviveAfterglowTimer / REVIVE_BUBBLE_SHRINK_SECONDS).toInt()
             else -> 0
         }
 
     val reviveLightningActive: Boolean
         get() = reviveCinematicActive &&
                 !reviveHasLanded &&
-                reviveCinematicTimer in REVIVE_STRIKE_TIME..REVIVE_LANDING_TIME
+                reviveCinematicTimer <= REVIVE_LANDING_TIME
+
+    /** 0..1: the sky bolt travelling down to the skater (accelerating). */
+    val reviveBoltReveal: Float
+        get() {
+            val p = (reviveCinematicTimer / REVIVE_STRIKE_TIME).coerceIn(0f, 1f)
+            return p * p
+        }
+
+    /** Sky bolt strength: full at impact, a steady "pulling" beam while lifted, cut at release. */
+    val reviveBoltIntensity: Float
+        get() {
+            if (!reviveCinematicActive || reviveHasLanded) return 0f
+            val t = reviveCinematicTimer
+            val settle = REVIVE_LIFT_START + 0.10f
+            return when {
+                t < settle -> 1f
+                t < REVIVE_DROP_START ->
+                    1f - 0.55f * ((t - settle) / 0.35f).coerceIn(0f, 1f)
+                else -> 0f
+            }
+        }
+
+    /** 1 -> 0 over 0.3 s right after the bolt hits the skater. */
+    val reviveImpactFlash: Float
+        get() {
+            if (!reviveCinematicActive) return 0f
+            val p = (reviveCinematicTimer - REVIVE_STRIKE_TIME) / 0.30f
+            return if (p < 0f || p > 1f) 0f else 1f - p
+        }
+
+    /** Electric shock strokes (body <-> ground) run from lift-off until the drop ends. */
+    val reviveShockActive: Boolean
+        get() = reviveCinematicActive &&
+                !reviveHasLanded &&
+                reviveCinematicTimer >= REVIVE_LIFT_START
 
     val revivePending: Boolean
         get() = state == GameState.REVIVE_PENDING
@@ -575,20 +630,25 @@ class GameWorld(
     private fun updateReviving(dt: Float) {
         reviveCinematicTimer += dt
         val t = reviveCinematicTimer
+        val zoomRange = REVIVE_ZOOM_MAX - 1f
 
-        // Ease the player into the horizontal centre of the frame.
         if (!reviveHasLanded) {
+            // Ease the player into the horizontal centre of the frame.
             val cameraIn = (t / REVIVE_CAMERA_IN_DURATION).coerceIn(0f, 1f)
-            camera.setReviveFocusBlend(
-                cameraIn * cameraIn * (3f - 2f * cameraIn)
-            )
+            camera.setReviveFocusBlend(cameraIn * cameraIn * (3f - 2f * cameraIn))
+
+            // Progressive push-in: starts as the skater nears the top, peaks just before the drop.
+            val zp = ((t - REVIVE_ZOOM_START) /
+                    (REVIVE_ZOOM_FULL - REVIVE_ZOOM_START)).coerceIn(0f, 1f)
+            camera.setReviveZoom(1f + zoomRange * (zp * zp * (3f - 2f * zp)))
         } else {
-            // Return to ordinary gameplay framing after the heroic landing.
+            // Return to ordinary gameplay framing after the landing.
             reviveCameraReturnTimer =
                 (reviveCameraReturnTimer - dt).coerceAtLeast(0f)
             val cameraOut = reviveCameraReturnTimer / REVIVE_CAMERA_RETURN_SECONDS
             val eased = cameraOut * cameraOut * (3f - 2f * cameraOut)
             camera.setReviveFocusBlend(eased)
+            camera.setReviveZoom(1f + zoomRange * eased)
 
             // Protection and bubble fade are measured from touchdown.
             invulnerabilityTimer =
@@ -597,7 +657,7 @@ class GameWorld(
                 (reviveAfterglowTimer - dt).coerceAtLeast(0f)
             reviveAfterglowElapsed += dt
 
-            // Keep the heroic pose visible throughout the landing beat.
+            // Keep the intro pose visible throughout the landing beat.
             animator.updateRevivePose(1f)
         }
 
@@ -609,7 +669,9 @@ class GameWorld(
         camera.update(dt)
 
         if (!reviveHasLanded) {
-            // Rise, hang, then descend. Y coordinates grow downward in this world.
+            // Pulled up by the chest, hang, then a sudden free fall.
+            // Y coordinates grow downward in this world.
+            var fallBlend = 0f
             val lift = when {
                 t < REVIVE_LIFT_START -> 0f
 
@@ -621,14 +683,19 @@ class GameWorld(
                     REVIVE_MAX_LIFT * eased
                 }
 
-                t < REVIVE_DROP_START -> REVIVE_MAX_LIFT
+                t < REVIVE_DROP_START -> {
+                    val hp = ((t - REVIVE_LIFT_APEX) /
+                            (REVIVE_DROP_START - REVIVE_LIFT_APEX)).coerceIn(0f, 1f)
+                    REVIVE_MAX_LIFT + kotlin.math.sin(hp * 9f) * 3f * (1f - hp)
+                }
 
                 t < REVIVE_LANDING_TIME -> {
+                    // Gravity-style drop: accelerates all the way to the ground.
                     val p = ((t - REVIVE_DROP_START) /
                             (REVIVE_LANDING_TIME - REVIVE_DROP_START))
                         .coerceIn(0f, 1f)
-                    val eased = p * p * (3f - 2f * p)
-                    REVIVE_MAX_LIFT * (1f - eased)
+                    fallBlend = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    REVIVE_MAX_LIFT * (1f - p * p)
                 }
 
                 else -> 0f
@@ -636,7 +703,7 @@ class GameWorld(
 
             player.x = Constants.PLAYER_X
             player.bottomY = Constants.GROUND_Y - lift
-            camera.setReviveVerticalOffset(-lift * 0.58f)
+            camera.setReviveVerticalOffset(-lift * 0.80f)
             player.vy = 0f
             player.grounded = false
             player.crashed = false
@@ -644,10 +711,10 @@ class GameWorld(
             player.stopSlide()
             player.setIntroRotation(0f)
 
-            animator.updateReviveHanging(t)
+            animator.updateReviveHanging(t, fallBlend)
 
             if (t >= REVIVE_LANDING_TIME) {
-                // Touch down in the exact heroic pose used by the run intro.
+                // Touch down in the exact intro pose used at the start of a run.
                 reviveHasLanded = true
                 player.bottomY = Constants.GROUND_Y
                 player.vy = 0f
@@ -659,13 +726,14 @@ class GameWorld(
 
                 animator.updateRevivePose(1f)
 
-                // Begin protection and bubble fade at touchdown.
+                // Protection (2.75 s) and bubble fade start at touchdown.
                 invulnerabilityTimer = REVIVE_INVULNERABILITY_SECONDS
                 reviveAfterglowTimer = REVIVE_AFTERGLOW_SECONDS
                 reviveAfterglowElapsed = 0f
                 reviveCameraReturnTimer = REVIVE_CAMERA_RETURN_SECONDS
 
                 camera.setReviveFocusBlend(1f)
+                camera.setReviveZoom(REVIVE_ZOOM_MAX)
                 camera.triggerLanding(0.95f)
             }
         }
@@ -862,9 +930,12 @@ class GameWorld(
             reviveCameraReturnTimer =
                 (reviveCameraReturnTimer - dt).coerceAtLeast(0f)
             val p = reviveCameraReturnTimer / REVIVE_CAMERA_RETURN_SECONDS
-            camera.setReviveFocusBlend(p * p * (3f - 2f * p))
+            val e = p * p * (3f - 2f * p)
+            camera.setReviveFocusBlend(e)
+            camera.setReviveZoom(1f + (REVIVE_ZOOM_MAX - 1f) * e)
         } else {
             camera.setReviveFocusBlend(0f)
+            camera.setReviveZoom(1f)
         }
 
         camera.update(dt)
@@ -1511,20 +1582,30 @@ class GameWorld(
         get() = scoreSystem.distanceMeters
 
     private companion object {
-        const val REVIVE_STRIKE_TIME = 0.22f
-        const val REVIVE_LIFT_START = 0.38f
-        const val REVIVE_LIFT_APEX = 1.18f
-        const val REVIVE_DROP_START = 1.56f
-        const val REVIVE_LANDING_TIME = 2.30f
-        const val REVIVE_CINEMATIC_DURATION = 2.72f
+        // --- Revive timeline (seconds from the moment Revive is tapped) ---
+        const val REVIVE_STRIKE_TIME = 0.30f      // red bolt reaches the skater
+        const val REVIVE_LIFT_START = 0.50f       // pulled up by the chest
+        const val REVIVE_LIFT_APEX = 1.55f        // reaches the top
+        const val REVIVE_DROP_START = 2.40f       // beam cut -> free fall
+        const val REVIVE_LANDING_TIME = 2.82f     // touches ground in intro pose
+        const val REVIVE_CINEMATIC_DURATION = 3.20f // then skating resumes
 
-        const val REVIVE_MAX_LIFT = 148f
-        const val REVIVE_BUBBLE_GROW_START = 0.55f
-        const val REVIVE_BUBBLE_GROW_DURATION = 0.82f
+        const val REVIVE_MAX_LIFT = 160f
+        const val REVIVE_BUBBLE_GROW_START = 0.62f
+        const val REVIVE_BUBBLE_GROW_DURATION = 0.95f
+
+        // Progressive camera push-in while hanging at the top.
+        const val REVIVE_ZOOM_START = 1.15f
+        const val REVIVE_ZOOM_FULL = 2.30f
+        const val REVIVE_ZOOM_MAX = 1.55f
 
         const val REVIVE_CAMERA_IN_DURATION = 0.34f
         const val REVIVE_CAMERA_RETURN_SECONDS = 0.72f
+
+        // Cooldown after landing: invulnerable + bubble fading for exactly 2.75 s,
+        // the last 0.28 s of which the bubble shrinks rapidly to nothing.
         const val REVIVE_INVULNERABILITY_SECONDS = 2.75f
         const val REVIVE_AFTERGLOW_SECONDS = 2.75f
+        const val REVIVE_BUBBLE_SHRINK_SECONDS = 0.28f
     }
 }

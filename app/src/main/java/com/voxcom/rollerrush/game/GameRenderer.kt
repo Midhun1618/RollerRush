@@ -52,6 +52,29 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
     private val reviveBubbleDst = RectF()
     private val reviveThunderDst = RectF()
 
+    private val reviveGlowPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    private val reviveArcGlowPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 5f
+            color = Color.rgb(255, 30, 60)
+        }
+
+    private val reviveArcCorePaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 1.8f
+            color = Color.rgb(255, 228, 232)
+        }
+
+    private val reviveArcPath = Path()
+
     // ------------------------------------------------------------
     // MYSTERY REWARD BURST
     // ------------------------------------------------------------
@@ -1223,22 +1246,27 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
     ) {
         drawReviveBubble(canvas, world)
         if (world.reviveLightningActive) {
-            drawReviveLightning(canvas, world)
+            drawReviveSkyBolt(canvas, world)
+        }
+        if (world.reviveShockActive) {
+            drawReviveShockArcs(canvas, world)
         }
     }
 
-    /** Expanding red bubble, always rendered behind the actual skater. */
+    /** Rotating red bubble (two counter-rotating layers), always behind the skater. */
     private fun drawReviveBubble(
         canvas: Canvas,
         world: GameWorld
     ) {
         val alpha = world.reviveBubbleAlpha.coerceIn(0, 255)
-        if (alpha <= 0) return
+        val scale = world.reviveBubbleScale
+        if (alpha <= 0 || scale <= 0.01f) return
 
-        val size = 190f * world.reviveBubbleScale
+        val size = 190f * scale
         val centerX = world.player.x
         val centerY = world.player.bottomY - 48f
         val half = size * 0.5f
+        val spin = world.reviveBubbleSpin
 
         reviveAuraPaint.color = Color.argb(
             (alpha * 0.24f).toInt(),
@@ -1248,27 +1276,27 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         )
         canvas.drawCircle(centerX, centerY, size * 0.42f, reviveAuraPaint)
 
-        reviveBubbleDst.set(
-            centerX - half,
-            centerY - half,
-            centerX + half,
-            centerY + half
-        )
-
+        // Main layer.
+        canvas.save()
+        canvas.rotate(spin, centerX, centerY)
+        reviveBubbleDst.set(centerX - half, centerY - half, centerX + half, centerY + half)
         reviveBubblePaint.alpha = alpha
-        canvas.drawBitmap(
-            assets.reviveBubbleBitmap,
-            null,
-            reviveBubbleDst,
-            reviveBubblePaint
-        )
+        canvas.drawBitmap(assets.reviveBubbleBitmap, null, reviveBubbleDst, reviveBubblePaint)
+        canvas.restore()
+
+        // Faint counter-rotating layer for depth.
+        val half2 = half * 1.08f
+        canvas.save()
+        canvas.rotate(-spin * 0.65f + 40f, centerX, centerY)
+        reviveBubbleDst.set(centerX - half2, centerY - half2, centerX + half2, centerY + half2)
+        reviveBubblePaint.alpha = (alpha * 0.45f).toInt()
+        canvas.drawBitmap(assets.reviveBubbleBitmap, null, reviveBubbleDst, reviveBubblePaint)
+        canvas.restore()
+
         reviveBubblePaint.alpha = 255
     }
 
-    /**
-     * Draws the supplied thunder artwork. Its width is slightly compressed so
-     * the bright central bolt stays legible while it connects the skater to ground.
-     */
+    /** Draws one thunder frame stretched between [top] and [bottom]. */
     private fun drawThunderBolt(
         canvas: Canvas,
         bitmap: Bitmap,
@@ -1297,8 +1325,11 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         reviveThunderPaint.alpha = 255
     }
 
-    /** Initial overhead strike followed by flickering ground-to-player arcs. */
-    private fun drawReviveLightning(
+    /**
+     * The big red bolt: drops from the sky onto the skater (with an impact flash),
+     * then stays as a thinner flickering beam holding his chest while he is lifted.
+     */
+    private fun drawReviveSkyBolt(
         canvas: Canvas,
         world: GameWorld
     ) {
@@ -1306,52 +1337,126 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         val player = world.player
         val frames = assets.reviveThunderFrames
         val phase = floor(time * 19f).toInt()
+        val centerX = player.x + 4f
+        val chestY = player.bottomY - 58f
 
-        // The first large bolt drops from above and hits the skater.
-        if (time < 0.56f) {
-            val fade = when {
-                time < 0.30f -> 1f
-                else -> (1f - (time - 0.30f) / 0.26f).coerceIn(0f, 1f)
-            }
-            val frame = frames[(phase % frames.size).coerceIn(0, frames.lastIndex)]
-            drawThunderBolt(
-                canvas = canvas,
-                bitmap = frame,
-                centerX = player.x + 12f,
-                top = player.bottomY - 220f,
-                bottom = player.bottomY + 28f,
-                alpha = (235f * fade).toInt(),
-                rotation = -4f
-            )
-        }
+        val intensity = world.reviveBoltIntensity
+        if (intensity > 0f) {
+            // Bolt ends in the ground while he stands, and at his chest once he is lifted.
+            val lift = Constants.GROUND_Y - player.bottomY
+            val mix = (lift / 20f).coerceIn(0f, 1f)
+            val lowY = (player.bottomY + 24f) + (chestY - (player.bottomY + 24f)) * mix
 
-        // During lift and suspension, short-lived side bolts connect the body to the road.
-        if (time >= 0.52f) {
-            for (i in 0..2) {
-                val flicker = sin(time * 23f + i * 2.35f)
-                if (flicker < -0.12f) continue
+            val segH = 230f
+            val segCount = 3
+            val top = lowY - segH * 0.92f * segCount
+            val revealBottom = top + (lowY + 30f - top) * world.reviveBoltReveal
 
-                val top = player.bottomY - 55f
-                val bottom = Constants.GROUND_Y + 14f
-                val offset = when (i) {
-                    0 -> -58f
-                    1 -> 55f
-                    else -> 8f
-                } + sin(time * 6f + i * 1.7f) * 10f
-
-                val frameIndex = ((phase + i * 2) % frames.size + frames.size) % frames.size
-                val alpha = (105f + (flicker + 1f) * 62f).toInt()
-
+            canvas.save()
+            canvas.clipRect(centerX - 220f, top - 40f, centerX + 220f, revealBottom)
+            for (i in 0 until segCount) {
+                val segBottom = lowY - i * segH * 0.92f
+                val segTop = segBottom - segH
+                val flicker = 0.82f + 0.18f * sin(time * 40f + i * 1.9f)
+                val frame = frames[((phase + i) % frames.size + frames.size) % frames.size]
                 drawThunderBolt(
                     canvas = canvas,
-                    bitmap = frames[frameIndex],
-                    centerX = player.x + offset,
-                    top = top,
-                    bottom = bottom,
-                    alpha = alpha,
-                    rotation = (i - 1) * 5f
+                    bitmap = frame,
+                    centerX = centerX + if (i % 2 == 0) 12f else -10f,
+                    top = segTop,
+                    bottom = segBottom,
+                    alpha = (235f * intensity * flicker).toInt(),
+                    rotation = if (i % 2 == 0) -4f else 3f
                 )
             }
+            canvas.restore()
+        }
+
+        // Impact flash where the bolt hits the skater.
+        val flash = world.reviveImpactFlash
+        if (flash > 0f) {
+            val r = 70f + 60f * (1f - flash)
+            reviveGlowPaint.color = Color.argb((200f * flash).toInt(), 255, 70, 90)
+            canvas.drawCircle(centerX, chestY, r, reviveGlowPaint)
+            reviveGlowPaint.color = Color.argb((255f * flash).toInt(), 255, 235, 240)
+            canvas.drawCircle(centerX, chestY, r * 0.4f, reviveGlowPaint)
+        }
+    }
+
+    private fun reviveHash(n: Int): Float {
+        var x = n * 374761393 + 668265263
+        x = (x xor (x shr 13)) * 1274126177
+        x = x xor (x shr 16)
+        return (x and 0xFFFF) / 65535f
+    }
+
+    private fun buildReviveArc(
+        x0: Float, y0: Float, x1: Float, y1: Float,
+        seed: Int, jitter: Float, segments: Int
+    ) {
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+        val nx = -dy / len
+        val ny = dx / len
+
+        reviveArcPath.reset()
+        reviveArcPath.moveTo(x0, y0)
+        for (s in 1 until segments) {
+            val f = s / segments.toFloat()
+            val off = (reviveHash(seed + s * 13) - 0.5f) * 2f * jitter
+            reviveArcPath.lineTo(x0 + dx * f + nx * off, y0 + dy * f + ny * off)
+        }
+        reviveArcPath.lineTo(x1, y1)
+    }
+
+    /**
+     * Small jagged electric strokes that flicker around the lifted skater:
+     * a few run from his body down to the ground, a few crackle on the bubble shell.
+     */
+    private fun drawReviveShockArcs(
+        canvas: Canvas,
+        world: GameWorld
+    ) {
+        val strength = (world.reviveBubbleAlpha / 255f).coerceIn(0f, 1f)
+        if (strength <= 0f) return
+
+        val time = world.reviveVisualTime
+        val player = world.player
+        val phase = floor(time * 16f).toInt()   // arcs re-roll 16 times a second
+        val cx = player.x
+        val bodyY = player.bottomY - 48f
+        val groundY = Constants.GROUND_Y + 6f
+        val shell = 80f * world.reviveBubbleScale.coerceAtMost(1.2f)
+
+        reviveArcGlowPaint.alpha = (150f * strength).toInt()
+        reviveArcCorePaint.alpha = (255f * strength).toInt()
+
+        // Body -> ground strokes.
+        for (i in 0 until 4) {
+            val seed = phase * 31 + i * 97
+            if (reviveHash(seed) < 0.30f) continue   // some strokes blink off
+            val x0 = cx + (reviveHash(seed + 1) - 0.5f) * 44f
+            val y0 = bodyY + (reviveHash(seed + 2) - 0.5f) * 60f
+            val x1 = cx + (reviveHash(seed + 3) - 0.5f) * 190f
+            buildReviveArc(x0, y0, x1, groundY, seed, 13f, 8)
+            canvas.drawPath(reviveArcPath, reviveArcGlowPaint)
+            canvas.drawPath(reviveArcPath, reviveArcCorePaint)
+        }
+
+        // Short crackles across the bubble shell.
+        for (i in 0 until 4) {
+            val seed = phase * 53 + i * 131 + 7
+            if (reviveHash(seed) < 0.35f) continue
+            val ang = reviveHash(seed + 1) * 6.2832f
+            val x0 = cx + kotlin.math.cos(ang) * shell * 0.55f
+            val y0 = bodyY + kotlin.math.sin(ang) * shell * 0.55f
+            val ang2 = ang + (reviveHash(seed + 2) - 0.5f) * 1.2f
+            val x1 = cx + kotlin.math.cos(ang2) * shell
+            val y1 = bodyY + kotlin.math.sin(ang2) * shell
+            buildReviveArc(x0, y0, x1, y1, seed, 7f, 5)
+            canvas.drawPath(reviveArcPath, reviveArcGlowPaint)
+            canvas.drawPath(reviveArcPath, reviveArcCorePaint)
         }
     }
 

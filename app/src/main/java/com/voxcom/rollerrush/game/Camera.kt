@@ -156,6 +156,7 @@ class Camera {
     private var introBlend = 0f
     private var reviveFocusBlend = 0f
     private var reviveVerticalOffset = 0f
+    private var reviveZoom = 1f
     // ------------------------------------------------------------
     // CRASH CAMERA
     // ------------------------------------------------------------
@@ -170,6 +171,11 @@ class Camera {
     /** Smoothly centres the player during the revive cinematic. */
     fun setReviveFocusBlend(blend: Float) {
         reviveFocusBlend = blend.coerceIn(0f, 1f)
+    }
+
+    /** Progressive push-in on the suspended skater (1 = no extra zoom). */
+    fun setReviveZoom(zoom: Float) {
+        reviveZoom = zoom.coerceIn(1f, 3f)
     }
 
     /** Looks slightly upward while the player is suspended, then eases back on landing. */
@@ -408,6 +414,7 @@ class Camera {
         introBlend = 0f
         reviveFocusBlend = 0f
         reviveVerticalOffset = 0f
+        reviveZoom = 1f
 
         crashTiltTime = 1f
         crashTilt = 0f
@@ -555,7 +562,7 @@ class Camera {
 
     /** Sharp red-thunder impact at the beginning of a revive. */
     fun triggerReviveStrike() {
-        addShake(strength = 10f, duration = 0.30f)
+        addShake(strength = 12f, duration = 0.34f)
         kickZoom(target = 1.13f, duration = 0.18f)
     }
 
@@ -627,7 +634,7 @@ class Camera {
                     (Constants.INTRO_CAMERA_ZOOM - 1f) * introBlend
 
         val finalZoom =
-            zoom * slideZoom * introZoom * stuntZoom * jumpZoom
+            zoom * slideZoom * introZoom * stuntZoom * jumpZoom * reviveZoom
 
         val zScale =
             scale * finalZoom

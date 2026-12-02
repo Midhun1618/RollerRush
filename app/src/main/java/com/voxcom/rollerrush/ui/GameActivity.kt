@@ -91,6 +91,11 @@ class GameActivity : BaseActivity(), GameView.Listener {
         gameView = GameView(this).also {
             it.listener = this
         }
+        // Add the actual game first, as the background layer.
+        root.addView(
+            gameView,
+            fullScreenParams()
+        )
 
         // Full-screen dark overlay behind the revive dialog.
         reviveDarkOverlay = ImageView(this).apply {
@@ -207,92 +212,63 @@ class GameActivity : BaseActivity(), GameView.Listener {
         (value * resources.displayMetrics.density).toInt()
 
     private fun showReviveDialog(cost: Int, balance: Int) {
-        if (isFinishing || isDestroyed || reviveDialog?.isShowing == true) return
+        if (isFinishing || isDestroyed || reviveDialog?.isShowing == true) {
+            return
+        }
 
         cancelReviveCountdown(reset = true)
+
         reviveCost = cost
         reviveAdLoading = false
+
         hideBoosterAlert()
 
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(26), dp(22), dp(26), dp(22))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(22, 27, 45))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(2), Color.rgb(245, 181, 55))
-            }
+        // Inflate our custom XML layout.
+        val dialogView = layoutInflater.inflate(
+            R.layout.dialog_revive,
+            null,
+            false
+        )
+
+        // Connect XML views.
+        reviveBalanceView =
+            dialogView.findViewById(R.id.tvReviveBalance)
+
+        reviveCostView =
+            dialogView.findViewById(R.id.tvReviveCost)
+
+        reviveActionButton =
+            dialogView.findViewById(R.id.btnRevive)
+
+        reviveAdButton =
+            dialogView.findViewById(R.id.btnReviveAd)
+
+        reviveCountdownView =
+            dialogView.findViewById(R.id.tvReviveCountdown)
+
+        reviveCountdownProgress =
+            dialogView.findViewById(R.id.progressReviveCountdown)
+
+        // Button actions.
+        reviveActionButton?.setOnClickListener {
+            purchaseRevive()
         }
 
-        val title = TextView(this).apply {
-            text = "ONE MORE RUSH!"
-            textSize = 25f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        reviveAdButton?.setOnClickListener {
+            loadReviveRewardedAd()
         }
 
-        val description = TextView(this).apply {
-            text = "Spend Rush Rubies to get back in the race."
-            textSize = 15f
-            setTextColor(Color.LTGRAY)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(12))
-        }
-
-        val balanceView = TextView(this).apply {
-            textSize = 17f
-            setTextColor(Color.rgb(255, 207, 91))
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(8))
-        }
-        reviveBalanceView = balanceView
-
-        val reviveButton = Button(this).apply {
-            textSize = 15f
-            setOnClickListener { purchaseRevive() }
-        }
-        reviveActionButton = reviveButton
-
-        val adButton = Button(this).apply {
-            textSize = 14f
-            setOnClickListener { loadReviveRewardedAd() }
-        }
-        reviveAdButton = adButton
-
-        val countdownView = TextView(this).apply {
-            text = "GAME OVER IN 8s"
-            textSize = 14f
-            setTextColor(Color.rgb(255, 95, 95))
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        }
-        reviveCountdownView = countdownView
-
-        fun addAction(view: View) {
-            panel.addView(
-                view,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(48)
-                ).apply { topMargin = dp(7) }
-            )
-        }
-
-        panel.addView(title)
-        panel.addView(description)
-        panel.addView(balanceView)
-        addAction(reviveButton)
-        addAction(adButton)
-        addAction(countdownView)
-
+        // Create the dialog using the XML view.
         reviveDialog = Dialog(this).apply {
-            setContentView(panel)
+            setContentView(dialogView)
             setCancelable(false)
-            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+            window?.setBackgroundDrawable(
+                ColorDrawable(Color.TRANSPARENT)
+            )
+
             show()
+
             window?.setLayout(
                 (resources.displayMetrics.widthPixels * 0.56f).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -300,6 +276,7 @@ class GameActivity : BaseActivity(), GameView.Listener {
         }
 
         refreshReviveDialog()
+
         startReviveCountdown()
     }
 
@@ -307,14 +284,23 @@ class GameActivity : BaseActivity(), GameView.Listener {
         val balance = app.playerData.rushRubies
         val rubyWord = if (reviveCost == 1) "RUBY" else "RUBIES"
 
-        reviveBalanceView?.text = "YOUR RUSH RUBIES: $balance"
+        reviveBalanceView?.text = balance.toString()
+
+        reviveCostView?.text =
+            "$reviveCost $rubyWord"
+
         reviveActionButton?.apply {
             text = "REVIVE • $reviveCost $rubyWord"
             isEnabled = balance >= reviveCost
         }
+
         reviveAdButton?.apply {
-            text = if (reviveAdLoading) "LOADING REWARDED AD..."
-            else "WATCH AD • +3 RUSH RUBIES"
+            text = if (reviveAdLoading) {
+                "LOADING AD..."
+            } else {
+                "WATCH AD • +3 RUBIES"
+            }
+
             isEnabled = !reviveAdLoading
         }
     }
@@ -345,7 +331,12 @@ class GameActivity : BaseActivity(), GameView.Listener {
             return
         }
 
-        // Start darkening the screen over the same duration.
+        // Make the overlay visible before animating it.
+        if (reviveDarkOverlay.visibility != View.VISIBLE) {
+            showReviveDarkOverlay()
+        }
+
+// Fade from its current opacity to 90%.
         animateReviveDarkOverlay(reviveCountdownRemaining)
 
         reviveCountdownEndAt =
