@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:padding="5dp"
+    android:background="@drawable/bg_daily_bonus_day_locked">
+
+    <TextView
+        android:id="@+id/tvDayLabel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="DAY 1"
+        android:fontFamily="@font/count_font"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <ImageView
+        android:id="@+id/ivDayReward"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="5dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/rush_coin"
+        android:contentDescription="Daily reward" />
+
+    <TextView
+        android:id="@+id/tvDayReward"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="50 COINS"
+        android:fontFamily="@font/new_font"
+        android:textColor="#FFD34B"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:maxLines="2" />
+
+    <TextView
+        android:id="@+id/tvDayState"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="LOCKED"
+        android:fontFamily="@font/new_font"
+        android:textColor="#AAB6C8"
+        android:textSize="9sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

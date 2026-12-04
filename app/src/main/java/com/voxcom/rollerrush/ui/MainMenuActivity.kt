@@ -20,6 +20,12 @@ import android.widget.LinearLayout
 import com.voxcom.rollerrush.data.LeaderboardEntry
 import java.text.NumberFormat
 import java.util.Locale
+import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import com.voxcom.rollerrush.data.DailyBonusClaimResult
+import com.voxcom.rollerrush.data.DailyBonusManager
+import com.voxcom.rollerrush.data.DailyBonusStatus
+import android.view.animation.OvershootInterpolator
 
 class MainMenuActivity : BaseActivity() {
 
@@ -46,6 +52,10 @@ class MainMenuActivity : BaseActivity() {
     private lateinit var coinLayout: LinearLayout
     private lateinit var leaderboardExpandIcon: TextView
 
+    private lateinit var dailyBonusManager: DailyBonusManager
+    private var dailyBonusCheckStarted = false
+    private var dailyBonusDialog: Dialog? = null
+
     private var leaderboardExpanded = false
     private var leaderboardAnimation: AnimatorSet? = null
 
@@ -54,6 +64,11 @@ class MainMenuActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main_menu)
+
+        dailyBonusManager = DailyBonusManager(
+            app.prefs,
+            app.playerData
+        )
 
         coinsLabel = findViewById(R.id.coinsLabel)
         rushRubiesLabel = findViewById(R.id.rubiesLabel)
@@ -199,6 +214,8 @@ class MainMenuActivity : BaseActivity() {
                 if (pending > 0) android.view.View.VISIBLE
                 else android.view.View.GONE
         }
+
+        checkDailyBonusOnFirstOpen()
     }
 
     override fun onPause() {
@@ -206,6 +223,10 @@ class MainMenuActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+
+        dailyBonusDialog?.dismiss()
+        dailyBonusDialog = null
+
         playPulseAnimator?.cancel()
         playPulseAnimator = null
 
@@ -228,6 +249,404 @@ class MainMenuActivity : BaseActivity() {
 
         app.bgmManager.playLobby()
     }
+
+
+    private fun checkDailyBonusOnFirstOpen() {
+        if (dailyBonusCheckStarted) return
+
+        dailyBonusCheckStarted = true
+
+        val status = dailyBonusManager.getStatus()
+
+        if (status.claimedToday) return
+
+        window.decorView.postDelayed({
+            if (!isFinishing && !isDestroyed) {
+                showDailyBonusClaimDialog()
+            }
+        }, 500L)
+    }
+
+
+
+    private fun showDailyBonusClaimDialog() {
+        if (isFinishing || isDestroyed) return
+
+        val status = dailyBonusManager.getStatus()
+        if (status.claimedToday) return
+
+        val dialog = Dialog(this)
+        dailyBonusDialog = dialog
+
+        val content = layoutInflater.inflate(
+            R.layout.dialog_daily_bonus,
+            null
+        )
+
+        dialog.setContentView(content)
+
+        // The dialog cannot be dismissed by tapping outside or pressing Back.
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+
+        val title = content.findViewById<TextView>(
+            R.id.tvDailyBonusTitle
+        )
+
+        val subtitle = content.findViewById<TextView>(
+            R.id.tvDailyBonusSubtitle
+        )
+
+        val streakLabel = content.findViewById<TextView>(
+            R.id.tvDailyBonusStreak
+        )
+
+        val resultLabel = content.findViewById<TextView>(
+            R.id.tvDailyBonusResult
+        )
+
+        val claimButton = content.findViewById<TextView>(
+            R.id.btnClaimDailyBonus
+        )
+
+        // Hide only the X button. Keep CLAIM REWARD visible.
+        content.findViewById<View>(
+            R.id.btnCloseDailyBonus
+        ).visibility = View.GONE
+
+        val coinRewards = intArrayOf(
+            50, 100, 150, 200, 250, 300
+        )
+
+        val dayCards = listOf(
+            content.findViewById<View>(R.id.day1Card),
+            content.findViewById<View>(R.id.day2Card),
+            content.findViewById<View>(R.id.day3Card),
+            content.findViewById<View>(R.id.day4Card),
+            content.findViewById<View>(R.id.day5Card),
+            content.findViewById<View>(R.id.day6Card),
+            content.findViewById<View>(R.id.day7Card)
+        )
+
+        title.text = "DAILY RUSH!"
+        subtitle.text = "Your daily reward is ready!"
+
+        streakLabel.text =
+            "STREAK: ${status.daysClaimed}/7"
+
+        resultLabel.text = if (status.nextDay == 7) {
+            "YOUR RUSH CUBE IS WAITING!"
+        } else {
+            "CLAIM YOUR DAY ${status.nextDay} REWARD!"
+        }
+
+        // Render all seven cards.
+        dayCards.forEachIndexed { index, card ->
+            val day = index + 1
+
+            val dayLabel = card.findViewById<TextView>(
+                R.id.tvDayLabel
+            )
+
+            val rewardIcon = card.findViewById<ImageView>(
+                R.id.ivDayReward
+            )
+
+            val rewardText = card.findViewById<TextView>(
+                R.id.tvDayReward
+            )
+
+            val stateText = card.findViewById<TextView>(
+                R.id.tvDayState
+            )
+
+            dayLabel.text = "DAY $day"
+
+            rewardIcon.setImageResource(
+                if (day == 7) R.drawable.rush_cube
+                else R.drawable.rush_coin
+            )
+
+            rewardText.text = if (day == 7) {
+                "RUSH CUBE"
+            } else {
+                "${coinRewards[index]} COINS"
+            }
+
+            when {
+                day <= status.daysClaimed -> {
+                    card.setBackgroundResource(
+                        R.drawable.bg_daily_bonus_day_claimed
+                    )
+                    stateText.text = "CLAIMED"
+                    stateText.setTextColor(
+                        Color.rgb(66, 221, 181)
+                    )
+                }
+
+                day == status.nextDay -> {
+                    card.setBackgroundResource(
+                        R.drawable.bg_daily_bonus_day_available
+                    )
+                    stateText.text = "AVAILABLE"
+                    stateText.setTextColor(Color.WHITE)
+                }
+
+                else -> {
+                    card.setBackgroundResource(
+                        R.drawable.bg_daily_bonus_day_locked
+                    )
+                    stateText.text = "LOCKED"
+                    stateText.setTextColor(
+                        Color.rgb(170, 182, 200)
+                    )
+                }
+            }
+        }
+
+        claimButton.visibility = View.VISIBLE
+        claimButton.isEnabled = true
+        claimButton.alpha = 1f
+
+        claimButton.text = if (status.nextDay == 7) {
+            "OPEN RUSH CUBE"
+        } else {
+            "CLAIM REWARD"
+        }
+
+        val dialogWidth =
+            (resources.displayMetrics.widthPixels * 0.92f).toInt()
+
+        dialog.show()
+
+        dialog.window?.apply {
+            setBackgroundDrawable(
+                ColorDrawable(Color.TRANSPARENT)
+            )
+
+            setDimAmount(0.82f)
+
+            setLayout(
+                dialogWidth,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+
+            setGravity(Gravity.CENTER)
+        }
+
+        // Dialog entrance animation.
+        content.alpha = 0f
+        content.scaleX = 0.88f
+        content.scaleY = 0.88f
+
+        content.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(350L)
+            .setInterpolator(
+                AccelerateDecelerateInterpolator()
+            )
+            .start()
+
+        // Only claim when the player clicks the button.
+        claimButton.setOnClickListener {
+
+            if (!claimButton.isEnabled) return@setOnClickListener
+
+            claimButton.isEnabled = false
+            claimButton.text = "CLAIMING..."
+
+            // The actual reward is credited and saved here.
+            val reward = dailyBonusManager.claim()
+
+            if (reward == null) {
+                dialog.dismiss()
+                dailyBonusDialog = null
+                return@setOnClickListener
+            }
+
+            // Refresh wallet values.
+            coinsLabel.text = NumberFormat
+                .getNumberInstance(Locale.US)
+                .format(app.playerData.coins)
+
+            rushRubiesLabel.text = NumberFormat
+                .getNumberInstance(Locale.US)
+                .format(app.playerData.rushRubies)
+
+            val currentCard = dayCards[reward.day - 1]
+
+            val rewardIcon = currentCard.findViewById<ImageView>(
+                R.id.ivDayReward
+            )
+
+            val stateText = currentCard.findViewById<TextView>(
+                R.id.tvDayState
+            )
+
+            // Reward pop animation.
+            val animators = mutableListOf<android.animation.Animator>()
+
+            animators.add(
+                ObjectAnimator.ofFloat(
+                    currentCard, "scaleX",
+                    1f, 1.13f, 1f
+                )
+            )
+
+            animators.add(
+                ObjectAnimator.ofFloat(
+                    currentCard, "scaleY",
+                    1f, 1.13f, 1f
+                )
+            )
+
+            animators.add(
+                ObjectAnimator.ofFloat(
+                    rewardIcon, "translationY",
+                    0f, -dp(12).toFloat(), 0f
+                )
+            )
+
+            animators.add(
+                ObjectAnimator.ofFloat(
+                    rewardIcon, "scaleX",
+                    1f, 1.35f, 1f
+                )
+            )
+
+            animators.add(
+                ObjectAnimator.ofFloat(
+                    rewardIcon, "scaleY",
+                    1f, 1.35f, 1f
+                )
+            )
+
+            if (reward.day == 7) {
+                animators.add(
+                    ObjectAnimator.ofFloat(
+                        rewardIcon, "rotation",
+                        0f, 360f
+                    )
+                )
+            }
+
+            AnimatorSet().apply {
+                playTogether(animators)
+                duration = 900L
+                interpolator = OvershootInterpolator(1.2f)
+
+                addListener(
+                    object : AnimatorListenerAdapter() {
+
+                        override fun onAnimationEnd(animation: Animator) {
+
+                            val targetAmount = when {
+                                reward.coins > 0 -> reward.coins
+                                reward.rubies > 0 -> reward.rubies
+                                else -> 0
+                            }
+
+                            val counter = ValueAnimator.ofInt(
+                                0,
+                                targetAmount
+                            ).apply {
+                                duration = 850L
+
+                                addUpdateListener {
+                                    val value =
+                                        it.animatedValue as Int
+
+                                    resultLabel.text =
+                                        if (reward.coins > 0) {
+                                            "+$value COINS"
+                                        } else {
+                                            "+$value RUSH RUBIES"
+                                        }
+                                }
+                            }
+
+                            counter.addListener(
+                                object : AnimatorListenerAdapter() {
+
+                                    override fun onAnimationEnd(animation: Animator) {
+                                        currentCard.setBackgroundResource(
+                                            R.drawable.bg_daily_bonus_day_claimed
+                                        )
+
+                                        stateText.text = "CLAIMED"
+                                        stateText.setTextColor(
+                                            Color.rgb(66, 221, 181)
+                                        )
+
+                                        resultLabel.text =
+                                            if (reward.day == 7) {
+                                                "RUSH CUBE OPENED!"
+                                            } else {
+                                                "+${reward.coins} COINS COLLECTED!"
+                                            }
+
+                                        // Close only after the claim animation
+                                        // that was started by the Claim button.
+                                        content.postDelayed({
+
+                                            content.animate()
+                                                .alpha(0f)
+                                                .scaleX(0.92f)
+                                                .scaleY(0.92f)
+                                                .setDuration(350L)
+                                                .withEndAction {
+
+                                                    dialog.dismiss()
+                                                    dailyBonusDialog = null
+
+                                                    window.decorView.postDelayed({
+                                                        if (!isFinishing && !isDestroyed) {
+                                                            RollerRushNotification.show(
+                                                                this@MainMenuActivity,
+                                                                getDailyBonusNotification(reward),
+                                                                RollerRushNotification.Type.SUCCESS
+                                                            )
+                                                        }
+                                                    }, 250L)
+                                                }
+                                                .start()
+
+                                        }, 700L)
+                                    }
+                                }
+                            )
+
+                            counter.start()
+                        }
+                    }
+                )
+
+                start()
+            }
+        }
+    }
+
+
+
+    private fun getDailyBonusNotification(
+        reward: DailyBonusClaimResult
+    ): String {
+        val formatter = NumberFormat.getNumberInstance(Locale.US)
+
+        return when {
+            reward.coins > 0 ->
+                "Claimed ${formatter.format(reward.coins)} coins from daily reward!"
+
+            reward.rubies > 0 ->
+                "Claimed ${formatter.format(reward.rubies)} Rush Rubies from daily reward!"
+
+            else ->
+                "Daily reward collected!"
+        }
+    }
+
 
     private fun refreshPlayerName() {
         val service = app.firebaseGameService

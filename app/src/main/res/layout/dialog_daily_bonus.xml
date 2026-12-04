@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="@drawable/bg_daily_bonus_dialog">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvDailyBonusTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="DAILY RUSH"
+                android:fontFamily="@font/new_font"
+                android:textColor="#FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvDailyBonusSubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/count_font"
+                android:text="Keep your streak alive!"
+                android:textColor="#80DFFF"
+                android:textSize="10sp" />
+
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/btnCloseDailyBonus"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:gravity="center"
+            android:text="×"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:clickable="true"
+            android:focusable="true" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvDailyBonusStreak"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:text="STREAK 0/7"
+        android:fontFamily="@font/new_font"
+        android:textColor="#FFD34B"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/dailyBonusDaysRow"
+        android:layout_width="match_parent"
+        android:layout_height="126dp"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:weightSum="7">
+
+        <include
+            android:id="@+id/day1Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day2Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day3Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day4Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day5Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day6Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+        <include
+            android:id="@+id/day7Card"
+            layout="@layout/item_daily_bonus_day"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_margin="3dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvDailyBonusResult"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="25dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:fontFamily="@font/new_font"
+        android:text="Your first reward is ready!"
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/btnClaimDailyBonus"
+        android:layout_width="match_parent"
+        android:layout_height="43dp"
+        android:layout_marginTop="7dp"
+        android:background="@drawable/bg_daily_bonus_claim_button"
+        android:gravity="center"
+        android:text="CLAIM REWARD"
+        android:fontFamily="@font/new_font"
+        android:textColor="#202A3B"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:clickable="true"
+        android:focusable="true" />
+
+</LinearLayout>

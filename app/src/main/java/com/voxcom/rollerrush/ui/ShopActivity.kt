@@ -73,7 +73,7 @@ class ShopActivity : AppCompatActivity() {
         "skate_volt" to "skate5",
         "skate_sunset_rush" to "skate_sunset_rush",
         "skate_pixel_pop" to "skate_pixel_pop",
-        "skate_night_shift" to "skate_void_reaper",
+        "skate_night_shift" to "skate_night_shif",
         "skate_nitro_edge" to "skate_nitro_edge",
         "skate_sonic_wave" to "skate_sonic_wave",
         "skate_gold_standard" to "skate_gold_standard",
@@ -82,7 +82,7 @@ class ShopActivity : AppCompatActivity() {
         "skate_street_tox" to "skate_street_tox",
         "skate_thunderbolt" to "skate_thunderbolt",
         "skate_titanium_x" to "skate_titanium",
-        "skate_neon_phantom" to "skate_sonic_wave",
+        "skate_neon_phantom" to "skate_phantom_neo",
         "skate_skull_ride" to "skate_skull_ride",
         "skate_cosmic_drift" to "skate_cosmic_drift",
         "skate_solar_flare" to "skate_solar_flare",
@@ -617,15 +617,10 @@ class ShopActivity : AppCompatActivity() {
     }
 
     private companion object {
-        /** Card width / height. */
         const val CARD_ASPECT = 0.70f
     }
 }
 
-/**
- * Horizontal layout manager that scales and fades each card based on how far
- * it is from the center of the list, so the centered (selected) card is the biggest.
- */
 private class CarouselLayoutManager(context: Context) :
     LinearLayoutManager(context, HORIZONTAL, false) {
 

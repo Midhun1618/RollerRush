@@ -231,11 +231,9 @@ class RewardedAdManager(context: Context) {
     companion object {
         private const val TAG = "RollerRushAds"
 
-        private const val REWARDED_AD_UNIT_ID =
-            "ca-app-pub-5608962073439724/8749680876"
+        private const val REWARDED_AD_UNIT_ID = "ca-app-pub-5608962073439724/8749680876"
 
         // Refresh cached ads before Google's one-hour expiry.
-        private const val MAX_CACHE_AGE_MS =
-            55 * 60 * 1000L
+        private const val MAX_CACHE_AGE_MS = 55 * 60 * 1000L
     }
 }
