@@ -26,6 +26,10 @@ import com.voxcom.rollerrush.data.DailyBonusClaimResult
 import com.voxcom.rollerrush.data.DailyBonusManager
 import com.voxcom.rollerrush.data.DailyBonusStatus
 import android.view.animation.OvershootInterpolator
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.widget.HorizontalScrollView
+import com.voxcom.rollerrush.data.InventoryData
 
 class MainMenuActivity : BaseActivity() {
 
@@ -193,11 +197,9 @@ class MainMenuActivity : BaseActivity() {
         refreshLeaderboard()
         app.firebaseGameService.syncPendingRuns()
 
-        coinsLabel.text = NumberFormat.getNumberInstance(Locale.US)
-            .format(app.playerData.coins)
+        coinsLabel.text = NumberFormat.getNumberInstance(Locale.US).format(app.playerData.coins)
+        rushRubiesLabel.text = NumberFormat.getNumberInstance(Locale.US).format(app.playerData.rushRubies)
 
-        rushRubiesLabel.text = NumberFormat.getNumberInstance(Locale.US)
-            .format(app.playerData.rushRubies)
         highScoreLabel.text = "${app.playerData.highScore}"
         levelLabel.text = "LEVEL ${app.playerData.level}"
 
@@ -475,6 +477,15 @@ class MainMenuActivity : BaseActivity() {
                 .getNumberInstance(Locale.US)
                 .format(app.playerData.rushRubies)
 
+            // Day 7 uses the dedicated Rush Cube reel.
+            if (reward.day == 7) {
+                dialog.dismiss()
+                dailyBonusDialog = null
+
+                showRushCubeSpinDialog(reward)
+                return@setOnClickListener
+            }
+
             val currentCard = dayCards[reward.day - 1]
 
             val rewardIcon = currentCard.findViewById<ImageView>(
@@ -628,6 +639,249 @@ class MainMenuActivity : BaseActivity() {
         }
     }
 
+    private fun showRushCubeSpinDialog(reward: DailyBonusClaimResult) {
+        if (isFinishing || isDestroyed) return
+
+        val dialog = Dialog(this)
+        dailyBonusDialog = dialog
+
+        val status = dailyBonusManager.getStatus()
+
+        val content = layoutInflater.inflate(
+            R.layout.dialog_rush_cube_spin,
+            null
+        )
+
+        dialog.setContentView(content)
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
+
+        val title = content.findViewById<TextView>(R.id.tvRushCubeTitle)
+        val subtitle = content.findViewById<TextView>(R.id.tvRushCubeSubtitle)
+        val scroll = content.findViewById<HorizontalScrollView>(R.id.hsvRushCubeReel)
+        val track = content.findViewById<LinearLayout>(R.id.llRushCubeReel)
+        val result = content.findViewById<TextView>(R.id.tvRushCubeResult)
+        val collect = content.findViewById<TextView>(R.id.btnRushCubeCollect)
+
+        title.text = "RUSH CUBE"
+        subtitle.text = "ONE SPIN. ONE REWARD. GOOD LUCK."
+        result.text = "THE REEL IS LOCKED. LET'S SEE WHAT YOU GET!"
+        collect.visibility = View.GONE
+
+        val labels = listOf(
+            "10 COINS",
+            "5 RUBIES",
+            "100 COINS",
+            "10 RUBIES",
+            "1,000 COINS",
+            "15 RUBIES",
+            "10,000 COINS",
+            "50 COINS",
+            "500 COINS",
+            "NEXORA"
+        )
+
+        val icons = listOf(
+            "🪙", "💎", "🪙", "💎", "🪙",
+            "💎", "🪙", "🪙", "🪙", "🛼"
+        )
+
+        val slotWidth = dp(112)
+        val cardHeight = dp(104)
+        val margin = dp(5)
+
+        fun makeSlot(index: Int): View {
+            val slot = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(8), dp(5), dp(8))
+
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+
+                    setColor(
+                        if (index == 9) {
+                            Color.rgb(48, 12, 20)
+                        } else {
+                            Color.rgb(24, 34, 51)
+                        }
+                    )
+
+                    setStroke(
+                        dp(if (index == 9) 2 else 1),
+                        if (index == 9) {
+                            Color.rgb(255, 55, 75)
+                        } else {
+                            Color.rgb(77, 96, 121)
+                        }
+                    )
+                }
+
+                layoutParams = LinearLayout.LayoutParams(
+                    slotWidth,
+                    cardHeight
+                ).apply {
+                    setMargins(margin, dp(4), margin, dp(4))
+                }
+            }
+
+            val icon = TextView(this).apply {
+                text = icons[index]
+                textSize = if (index == 9) 30f else 26f
+                gravity = Gravity.CENTER
+            }
+
+            val label = TextView(this).apply {
+                text = labels[index]
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+
+                setTextColor(
+                    if (index == 9) {
+                        Color.rgb(255, 95, 110)
+                    } else {
+                        Color.WHITE
+                    }
+                )
+
+                setPadding(0, dp(5), 0, 0)
+            }
+
+            slot.addView(icon)
+            slot.addView(label)
+
+            return slot
+        }
+
+        // Two passes: one complete spin, then the selected reward.
+        repeat(2) {
+            labels.indices.forEach { index ->
+                track.addView(makeSlot(index))
+            }
+        }
+
+        val dialogWidth =
+            (resources.displayMetrics.widthPixels * 0.94f).toInt()
+
+        android.util.Log.e(
+            "RUSH_DEBUG",
+            "DIALOG DISPLAYING DAY ${status.nextDay}"
+        )
+        dialog.show()
+
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.86f)
+            setLayout(
+                dialogWidth,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setGravity(Gravity.CENTER)
+        }
+
+        content.alpha = 0f
+        content.scaleX = 0.94f
+        content.scaleY = 0.94f
+
+        content.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(260L)
+            .start()
+
+        scroll.post {
+            // The selected item is in the second pass.
+            val targetIndex = 10 + reward.cubeSlot.coerceIn(0, 9)
+            val targetView = track.getChildAt(targetIndex)
+                ?: return@post
+
+            val targetX = (
+                    targetView.left -
+                            (scroll.width - targetView.width) / 2
+                    ).coerceAtLeast(0)
+
+            scroll.scrollTo(0, 0)
+
+            ValueAnimator.ofInt(0, targetX).apply {
+                duration = 5600L
+
+                interpolator =
+                    android.view.animation.DecelerateInterpolator(2.5f)
+
+                addUpdateListener { animator ->
+                    scroll.scrollTo(
+                        animator.animatedValue as Int,
+                        0
+                    )
+                }
+
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+
+                        targetView.animate()
+                            .scaleX(1.13f)
+                            .scaleY(1.13f)
+                            .setDuration(220L)
+                            .withEndAction {
+
+                                if (reward.skateId == "skate_nexora") {
+                                    result.text = "MYTHIC UNLOCKED: NEXORA"
+                                    result.setTextColor(
+                                        Color.rgb(255, 75, 95)
+                                    )
+                                    collect.text = "CLAIM MYTHIC SKATE"
+                                } else if (reward.coins > 0) {
+                                    result.text =
+                                        "+${NumberFormat.getNumberInstance(Locale.US).format(reward.coins)} COINS!"
+
+                                    result.setTextColor(
+                                        Color.rgb(255, 211, 75)
+                                    )
+                                    collect.text = "COLLECT REWARD"
+                                } else {
+                                    result.text =
+                                        "+${reward.rubies} RUSH RUBIES!"
+
+                                    result.setTextColor(
+                                        Color.rgb(90, 220, 255)
+                                    )
+                                    collect.text = "COLLECT REWARD"
+                                }
+
+                                collect.visibility = View.VISIBLE
+                                collect.alpha = 0f
+
+                                collect.animate()
+                                    .alpha(1f)
+                                    .setDuration(250L)
+                                    .start()
+                            }
+                            .start()
+                    }
+                })
+
+                start()
+            }
+        }
+
+        collect.setOnClickListener {
+            // Unlock the exclusive skate after the reveal.
+            if (reward.skateId != null) {
+                InventoryData(app.prefs).unlock(reward.skateId)
+            }
+
+            dialog.dismiss()
+            dailyBonusDialog = null
+
+            RollerRushNotification.show(
+                this,
+                getDailyBonusNotification(reward),
+                RollerRushNotification.Type.SUCCESS
+            )
+        }
+    }
 
 
     private fun getDailyBonusNotification(
@@ -636,6 +890,9 @@ class MainMenuActivity : BaseActivity() {
         val formatter = NumberFormat.getNumberInstance(Locale.US)
 
         return when {
+            reward.skateId == "skate_mystic_redline" ->
+                "MYSTIC REDLINE unlocked! Check the Mythic shop category."
+
             reward.coins > 0 ->
                 "Claimed ${formatter.format(reward.coins)} coins from daily reward!"
 

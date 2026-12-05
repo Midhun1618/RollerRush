@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="18dp"
+    android:background="@drawable/bg_daily_bonus_dialog">
+
+    <TextView
+        android:id="@+id/tvRushCubeTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="RUSH CUBE"
+        android:textColor="#FF465B"
+        android:textSize="25sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/new_font" />
+
+    <TextView
+        android:id="@+id/tvRushCubeSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="5dp"
+        android:gravity="center"
+        android:text="ONE SPIN. ONE REWARD."
+        android:textColor="#FFFFFF"
+        android:textSize="11sp"
+        android:fontFamily="@font/count_font" />
+
+    <TextView
+        android:id="@+id/tvRushCubePointer"
+        android:layout_width="match_parent"
+        android:layout_height="30dp"
+        android:gravity="center"
+        android:text="▼"
+        android:textColor="#FF465B"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <HorizontalScrollView
+        android:id="@+id/hsvRushCubeReel"
+        android:layout_width="match_parent"
+        android:layout_height="116dp"
+        android:fillViewport="false"
+        android:scrollbars="none"
+        android:overScrollMode="never">
+
+        <LinearLayout
+            android:id="@+id/llRushCubeReel"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical" />
+
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/tvRushCubeResult"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:minHeight="38dp"
+        android:gravity="center"
+        android:text="LET'S SEE WHAT YOU GET!"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/new_font" />
+
+    <TextView
+        android:id="@+id/btnRushCubeCollect"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:background="@drawable/bg_daily_bonus_claim_button"
+        android:text="COLLECT REWARD"
+        android:textColor="#202A3B"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:fontFamily="@font/new_font"
+        android:visibility="gone"
+        android:clickable="true"
+        android:focusable="true" />
+
+</LinearLayout>

@@ -295,30 +295,50 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="5"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="18dp"
                     android:background="@drawable/stats_item_card_bg"
                     android:gravity="center_vertical"
                     android:orientation="vertical"
                     android:padding="8dp">
 
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/new_font"
-                        android:text="Skate Stats"
-                        android:textColor="#FFB922"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
                         android:fontFamily="@font/new_font"
-                        android:text="Speed"
-                        android:textColor="#E0E9FD"
-                        android:textSize="13sp"
+                        android:text="SKATE STATS / 100"
+                        android:textColor="#FFB922"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
+
+                    <!-- SPEED -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/new_font"
+                            android:text="Speed"
+                            android:textColor="#E0E9FD"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/infoSpeedValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/count_font"
+                            android:text="36"
+                            android:textColor="#FFB922"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <ProgressBar
                         android:id="@+id/infoSpeedProgress"
@@ -327,19 +347,38 @@
                         android:layout_height="8dp"
                         android:layout_marginTop="3dp"
                         android:max="100"
-                        android:progress="75"
+                        android:progress="36"
                         android:progressBackgroundTint="#D3DCE8"
                         android:progressTint="#FFB800" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <!-- JUMP -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:fontFamily="@font/new_font"
-                        android:text="Jump"
-                        android:textColor="#E0E9FD"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/new_font"
+                            android:text="Jump"
+                            android:textColor="#E0E9FD"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/infoJumpValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/count_font"
+                            android:text="40"
+                            android:textColor="#FFB922"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <ProgressBar
                         android:id="@+id/infoJumpProgress"
@@ -348,19 +387,38 @@
                         android:layout_height="8dp"
                         android:layout_marginTop="3dp"
                         android:max="100"
-                        android:progress="60"
+                        android:progress="40"
                         android:progressBackgroundTint="#D3DCE8"
                         android:progressTint="#FFB800" />
 
-                    <TextView
-                        android:layout_width="wrap_content"
+                    <!-- CONTROL -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:fontFamily="@font/new_font"
-                        android:text="Control"
-                        android:textColor="#E0E9FD"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/new_font"
+                            android:text="Control"
+                            android:textColor="#E0E9FD"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/infoControlValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/count_font"
+                            android:text="40"
+                            android:textColor="#FFB922"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <ProgressBar
                         android:id="@+id/infoControlProgress"
@@ -369,9 +427,10 @@
                         android:layout_height="8dp"
                         android:layout_marginTop="3dp"
                         android:max="100"
-                        android:progress="85"
+                        android:progress="40"
                         android:progressBackgroundTint="#D3DCE8"
                         android:progressTint="#FFB800" />
+
                 </LinearLayout>
 
                 <androidx.constraintlayout.widget.ConstraintLayout
@@ -415,6 +474,7 @@
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_marginEnd="8dp"
+                    android:layout_marginStart="18dp"
                     android:src="@drawable/rush_coin" />
 
                 <TextView

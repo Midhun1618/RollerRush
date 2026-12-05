@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#101426">
+    android:background="#FFFFFF">
 
     <TextView
         android:id="@+id/loadingLabel"
@@ -23,7 +23,7 @@
         android:layout_width="300dp"
         android:layout_height="wrap_content"
         android:scaleType="fitCenter"
-        android:src="@drawable/title_roller"
+        android:visibility="visible"
         android:contentDescription="Roller Rush title first part"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -35,6 +35,7 @@
         android:layout_width="300dp"
         android:layout_height="wrap_content"
         android:scaleType="fitCenter"
+        android:visibility="invisible"
         android:src="@drawable/title_rush"
         android:contentDescription="Roller Rush title second part"
         app:layout_constraintTop_toTopOf="parent"

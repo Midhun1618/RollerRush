@@ -15,7 +15,9 @@ data class DailyBonusStatus(
 data class DailyBonusClaimResult(
     val day: Int,
     val coins: Int,
-    val rubies: Int
+    val rubies: Int,
+    val skateId: String? = null,
+    val cubeSlot: Int = -1
 )
 
 class DailyBonusManager(
@@ -55,6 +57,7 @@ class DailyBonusManager(
         )
     }
 
+
     fun claim(now: Date = Date()): DailyBonusClaimResult? {
         val status = getStatus(now)
 
@@ -63,7 +66,7 @@ class DailyBonusManager(
 
         val day = status.nextDay
 
-        val reward = if (day == 7) {
+        val reward = if (day == 1) {
             rollRushCube()
         } else {
             DailyBonusClaimResult(
@@ -89,16 +92,57 @@ class DailyBonusManager(
     }
 
     private fun rollRushCube(): DailyBonusClaimResult {
+        // The reward is selected before the animation starts.
+        // The reel only reveals the result; it does not decide it.
         val roll = Random.nextInt(100)
 
         return when (roll) {
-            in 0..54 -> DailyBonusClaimResult(7, coins = 500, rubies = 0)
-            in 55..79 -> DailyBonusClaimResult(7, coins = 750, rubies = 0)
-            in 80..91 -> DailyBonusClaimResult(7, coins = 1000, rubies = 0)
-            in 92..97 -> DailyBonusClaimResult(7, coins = 0, rubies = 2)
-            else -> DailyBonusClaimResult(7, coins = 0, rubies = 5)
+            in 0..24 -> DailyBonusClaimResult(
+                7, 10, 0, cubeSlot = 0
+            )
+
+            in 25..31 -> DailyBonusClaimResult(
+                7, 0, 5, cubeSlot = 1
+            )
+
+            in 32..48 -> DailyBonusClaimResult(
+                7, 100, 0, cubeSlot = 2
+            )
+
+            in 49..53 -> DailyBonusClaimResult(
+                7, 0, 10, cubeSlot = 3
+            )
+
+            in 54..61 -> DailyBonusClaimResult(
+                7, 1000, 0, cubeSlot = 4
+            )
+
+            in 62..64 -> DailyBonusClaimResult(
+                7, 0, 15, cubeSlot = 5
+            )
+
+            in 65..66 -> DailyBonusClaimResult(
+                7, 10000, 0, cubeSlot = 6
+            )
+
+            in 67..86 -> DailyBonusClaimResult(
+                7, 50, 0, cubeSlot = 7
+            )
+
+            in 87..98 -> DailyBonusClaimResult(
+                7, 500, 0, cubeSlot = 8
+            )
+
+            else -> DailyBonusClaimResult(
+                7,
+                0,
+                0,
+                skateId = "skate_nexora",
+                cubeSlot = 9
+            )
         }
     }
+
 
     private fun dateKey(date: Date): String {
         return SimpleDateFormat("yyyyMMdd", Locale.US).format(date)
@@ -111,6 +155,7 @@ class DailyBonusManager(
         }
         return dateKey(calendar.time)
     }
+
 
     private companion object {
         const val KEY_LAST_CLAIM_DATE = "daily_bonus_last_claim_date"

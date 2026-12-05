@@ -22,7 +22,8 @@ data class ShopItem(
     val particleName: String = "",
     val description: String = "",
     val rarity: SkateRarity = SkateRarity.SPEED,
-    val unlockLevel: Int = 1
+    val unlockLevel: Int = 1,
+    val rushCubeExclusive: Boolean = false
 )
 
 object ShopCatalog {
@@ -210,6 +211,18 @@ object ShopCatalog {
             description = "A holographic rainbow finish.",
             rarity = SkateRarity.MYTHIC,
             unlockLevel = 10
+        ),
+        ShopItem(
+            "skate_nexora",
+            "NEXORA",
+            0,
+            ShopItemType.SKATE,
+            "skate_void_reaper.webp",
+            particleName = "particle_void_reaper.png",
+            description = "A Rush Cube-exclusive Mythic skate. Crimson energy. Carbon-black armor. Beyond the limits.",
+            rarity = SkateRarity.MYTHIC,
+            unlockLevel = 1,
+            rushCubeExclusive = true
         ),
 
         // CHARACTERS

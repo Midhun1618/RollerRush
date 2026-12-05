@@ -87,7 +87,8 @@ class ShopActivity : AppCompatActivity() {
         "skate_cosmic_drift" to "skate_cosmic_drift",
         "skate_solar_flare" to "skate_solar_flare",
         "skate_void_reaper" to "skate_void_reaper",
-        "skate_infinity" to "skate_infinity"
+        "skate_infinity" to "skate_infinity",
+        "skate_mystic_redline" to "skate_void_reaper",
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -301,7 +302,9 @@ class ShopActivity : AppCompatActivity() {
             }
 
             holder.card.contentDescription =
-                "${item.name}, overall ${stats.overallRating} out of 10"
+                "${item.name}, overall ${stats.overallRating} out of 100"
+
+            holder.overall.text = stats.overallRating.toString()
 
             holder.artworkFrame.background = rarityCardBackground(item.rarity)
                 ?: roundedBackground(
@@ -318,7 +321,7 @@ class ShopActivity : AppCompatActivity() {
 
             val owned = inventory.owns(item.id)
             val equipped = playerData.equippedSkateId == item.id
-            val levelLocked = !owned && playerData.level < item.unlockLevel
+            val levelLocked = !owned && (item.rushCubeExclusive || playerData.level < item.unlockLevel)
             val locked = !owned && (levelLocked || item.price > 0)
 
             // ---- Status image ----
@@ -348,6 +351,7 @@ class ShopActivity : AppCompatActivity() {
             holder.price.text = when {
                 equipped -> "EQUIPPED"
                 owned -> "OWNED"
+                item.rushCubeExclusive && !owned -> "RUSH CUBE EXCLUSIVE"
                 levelLocked -> "UNLOCKS AT LEVEL ${item.unlockLevel}"
                 item.price == 0 -> "FREE"
                 else -> String.format(Locale.US, "%,d COINS", item.price)
@@ -401,25 +405,33 @@ class ShopActivity : AppCompatActivity() {
         val speedProgress = findViewById<ProgressBar>(R.id.infoSpeedProgress)
         val jumpProgress = findViewById<ProgressBar>(R.id.infoJumpProgress)
         val controlProgress = findViewById<ProgressBar>(R.id.infoControlProgress)
+        val speedValue = findViewById<TextView>(R.id.infoSpeedValue)
+        val jumpValue = findViewById<TextView>(R.id.infoJumpValue)
+        val controlValue = findViewById<TextView>(R.id.infoControlValue)
 
         val actionButton = findViewById<Button>(R.id.infoActionButton)
         val closeButton = findViewById<Button>(R.id.btnInfoClose)
 
         val owned = inventory.owns(item.id)
         val equipped = playerData.equippedSkateId == item.id
-        val levelLocked = !owned && playerData.level < item.unlockLevel
+        val levelLocked = !owned && (item.rushCubeExclusive || playerData.level < item.unlockLevel)
 
         infoName.text = item.name.uppercase(Locale.getDefault())
         infoDesc.text = item.description
         infoImage.setImageResource(skateDrawableResource(item))
 
-        speedProgress.progress = stats.speedRating.coerceIn(0, 10) * 10
-        jumpProgress.progress = stats.jumpRating.coerceIn(0, 10) * 10
-        controlProgress.progress = stats.controlRating.coerceIn(0, 10) * 10
+        speedProgress.progress = stats.speedRating
+        jumpProgress.progress = stats.jumpRating
+        controlProgress.progress = stats.controlRating
+
+        speedValue.text = stats.speedRating.toString()
+        jumpValue.text = stats.jumpRating.toString()
+        controlValue.text = stats.controlRating.toString()
 
         infoPrice.text = when {
             equipped -> "EQUIPPED"
             owned -> "OWNED"
+            item.rushCubeExclusive && !owned -> "RUSH CUBE EXCLUSIVE"
             levelLocked -> "LEVEL ${item.unlockLevel}"
             item.price == 0 -> "FREE"
             else -> String.format(Locale.US, "%,d", item.price)
@@ -442,16 +454,28 @@ class ShopActivity : AppCompatActivity() {
         skatePanel.setOnClickListener { }
 
         actionButton.setOnClickListener {
-            if (!inventory.owns(item.id)) {
+                if (!inventory.owns(item.id)) {
 
-                if (playerData.level < item.unlockLevel) {
-                    RollerRushNotification.show(
-                        this,
-                        "Reach Level ${item.unlockLevel} to unlock this skate.",
-                        RollerRushNotification.Type.WARNING
-                    )
-                    return@setOnClickListener
-                }
+                    if (item.rushCubeExclusive) {
+                        RollerRushNotification.show(
+                            this,
+                            "MYSTIC REDLINE can only be unlocked from the 7th-day Rush Cube.",
+                            RollerRushNotification.Type.WARNING
+                        )
+                        return@setOnClickListener
+                    }
+
+                    if (playerData.level < item.unlockLevel) {
+                        RollerRushNotification.show(
+                            this,
+                            "Reach Level ${item.unlockLevel} to unlock this skate.",
+                            RollerRushNotification.Type.WARNING
+                        )
+                        return@setOnClickListener
+                    }
+
+                    // Keep the existing purchase logic below this point.
+
 
                 if (item.price > 0 && !playerData.spendCoins(item.price)) {
                     shakeBuyButton(actionButton)
