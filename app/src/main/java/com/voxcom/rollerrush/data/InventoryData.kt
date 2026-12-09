@@ -213,12 +213,12 @@ object ShopCatalog {
             unlockLevel = 10
         ),
         ShopItem(
-            "skate_nexora",
-            "NEXORA",
+            "skate_mystic_redline",
+            "MYSTIC REDLINE",
             0,
             ShopItemType.SKATE,
-            "skate_void_reaper.webp",
-            particleName = "particle_void_reaper.png",
+            "skate_redline_mythic.webp",
+            particleName = "particle_mystic_redline.png",
             description = "A Rush Cube-exclusive Mythic skate. Crimson energy. Carbon-black armor. Beyond the limits.",
             rarity = SkateRarity.MYTHIC,
             unlockLevel = 1,

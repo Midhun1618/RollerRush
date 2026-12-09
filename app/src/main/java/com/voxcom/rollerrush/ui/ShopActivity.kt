@@ -88,7 +88,7 @@ class ShopActivity : AppCompatActivity() {
         "skate_solar_flare" to "skate_solar_flare",
         "skate_void_reaper" to "skate_void_reaper",
         "skate_infinity" to "skate_infinity",
-        "skate_mystic_redline" to "skate_void_reaper",
+        "skate_mystic_redline" to "skate_mystic_redline",
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
