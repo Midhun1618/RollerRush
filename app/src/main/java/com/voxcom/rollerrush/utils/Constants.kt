@@ -1,6 +1,5 @@
 package com.voxcom.rollerrush.utils
 
-/** Central place for every tunable number. */
 object Constants {
     const val WORLD_HEIGHT = 360f
     const val MIN_VIEW_WIDTH = 560f
@@ -11,7 +10,7 @@ object Constants {
     const val BITMAP_SCALE = 4f
 
     const val GRAVITY = 1700f
-    const val JUMP_HEIGHT_BASE = 95f
+    const val JUMP_HEIGHT_BASE = 80f
 
     // Intro / cinematic entrance (all times in seconds from run start)
     //   0.00-0.15  reveal: tight scene shot, skater waits above the frame
@@ -81,7 +80,7 @@ object Constants {
     const val SCORE_PER_COIN = 30
 
     const val MAX_OBSTACLES = 16
-    const val MAX_COINS = 48
+    const val MAX_COINS = 160
     const val MAX_POWERUPS = 4
 
     const val COIN_RADIUS = 9f

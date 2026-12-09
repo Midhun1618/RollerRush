@@ -217,7 +217,7 @@ object ShopCatalog {
             "MYSTIC REDLINE",
             0,
             ShopItemType.SKATE,
-            "skate_redline_mythic.webp",
+            "skate_mystic_redline.webp",
             particleName = "particle_mystic_redline.png",
             description = "A Rush Cube-exclusive Mythic skate. Crimson energy. Carbon-black armor. Beyond the limits.",
             rarity = SkateRarity.MYTHIC,

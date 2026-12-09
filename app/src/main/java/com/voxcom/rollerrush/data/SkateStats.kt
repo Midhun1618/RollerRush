@@ -20,14 +20,14 @@ data class SkateStats(
 
     // Jump rating directly changes actual jump height.
     // 40 = original height.
-    // Every rating point adds 0.6% jump height.
+    // Every rating point adds 1.0% jump height.
     val jumpHeight: Float
         get() {
             val adjustment =
-                (jumpRating.coerceIn(0, 94) - 40) * 0.006f
+                (jumpRating.coerceIn(0, 94) - 40) * 0.010f
 
             return Constants.JUMP_HEIGHT_BASE *
-                    (1f + adjustment).coerceIn(0.75f, 1.40f)
+                    (1f + adjustment).coerceIn(0.75f, 1.60f)
         }
 
     // Higher control gives a more forgiving jump input window.
@@ -58,10 +58,10 @@ data class SkateStats(
                     SkateStats(48, 42, 44)
 
                 "skate_sunset_rush" ->
-                    SkateStats(52, 64, 44)
+                    SkateStats(52, 46, 44)
 
                 "skate_pixel_pop" ->
-                    SkateStats(54, 62, 62)
+                    SkateStats(54, 45, 62)
 
                 "skate_night_shift" ->
                     SkateStats(64, 42, 44)
@@ -71,45 +71,45 @@ data class SkateStats(
                     SkateStats(62, 44, 62)
 
                 "skate_nitro_edge" ->
-                    SkateStats(66, 64, 64)
+                    SkateStats(66, 44, 64)
 
                 "skate_sonic_wave" ->
-                    SkateStats(82, 44, 66)
+                    SkateStats(82, 47, 66)
 
                 "skate_gold_standard" ->
-                    SkateStats(66, 66, 88)
+                    SkateStats(66, 49, 88)
 
                 "skate_drift_king" ->
-                    SkateStats(66, 88, 64)
+                    SkateStats(66, 41, 64)
 
                 "skate_cross_rider" ->
-                    SkateStats(68, 64, 66)
+                    SkateStats(68, 54, 66)
 
                 // APEX SERIES
                 "skate_volt" ->
                     SkateStats(80, 66, 64)
 
                 "skate_street_tox" ->
-                    SkateStats(82, 66, 64)
+                    SkateStats(82, 63, 64)
 
                 "skate_inferno" ->
                     SkateStats(82, 66, 42)
 
                 "skate_thunderbolt" ->
-                    SkateStats(84, 66, 66)
+                    SkateStats(84, 64, 66)
 
                 "skate_titanium_x" ->
-                    SkateStats(84, 88, 68)
+                    SkateStats(84, 78, 68)
 
                 "skate_neon_phantom" ->
                     SkateStats(84, 68, 88)
 
                 // MYTHIC SERIES
                 "skate_skull_ride" ->
-                    SkateStats(92, 68, 88)
+                    SkateStats(92, 66, 88)
 
                 "skate_cosmic_drift" ->
-                    SkateStats(94, 66, 68)
+                    SkateStats(94, 76, 68)
 
                 "skate_solar_flare" ->
                     SkateStats(86, 90, 90)
