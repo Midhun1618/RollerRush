@@ -28,6 +28,10 @@ import android.view.animation.OvershootInterpolator
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.widget.HorizontalScrollView
+import com.voxcom.rollerrush.data.CubePrizeType
+import com.voxcom.rollerrush.data.RUSH_CUBE_PRIZES
+import android.widget.ScrollView
+import androidx.core.content.res.ResourcesCompat
 import com.voxcom.rollerrush.data.InventoryData
 
 class MainMenuActivity : BaseActivity() {
@@ -292,7 +296,7 @@ class MainMenuActivity : BaseActivity() {
         // Keep the dialog claim-only; hide its close button.
         content.findViewById<View>(R.id.btnCloseDailyBonus).visibility = View.GONE
 
-        // Days 2-7 have coin rewards. Day 1 is the Rush Cube.
+        // Days 1-6 have coin rewards. Day 7 is the Rush Cube.
         val coinRewards = intArrayOf(50, 100, 150, 200, 250, 300)
 
         val dayCards = listOf(
@@ -306,10 +310,10 @@ class MainMenuActivity : BaseActivity() {
         )
 
         title.text = "DAILY RUSH!"
-        subtitle.text = "Your daily reward is ready!"
+        subtitle.text = "Day 7 = RUSH CUBE! Tap it to see what's inside."
         streakLabel.text = "STREAK: ${status.daysClaimed}/7"
 
-        resultLabel.text = if (status.nextDay == 1) {
+        resultLabel.text = if (status.nextDay == 7) {
             "YOUR RUSH CUBE IS WAITING!"
         } else {
             "CLAIM YOUR DAY ${status.nextDay} REWARD!"
@@ -326,7 +330,7 @@ class MainMenuActivity : BaseActivity() {
 
             dayLabel.text = "DAY $day"
 
-            val isRushCubeDay = day == 1
+            val isRushCubeDay = day == 7
             rewardIcon.setImageResource(
                 if (isRushCubeDay) R.drawable.rush_cube
                 else R.drawable.rush_coin
@@ -335,7 +339,11 @@ class MainMenuActivity : BaseActivity() {
             rewardText.text = if (isRushCubeDay) {
                 "RUSH CUBE"
             } else {
-                "${coinRewards[day - 2]} COINS"
+                "${coinRewards[day - 1]} COINS"
+            }
+
+            if (isRushCubeDay) {
+                card.setOnClickListener { showRushCubeIntroDialog() }
             }
 
             when {
@@ -368,7 +376,7 @@ class MainMenuActivity : BaseActivity() {
         claimButton.visibility = View.VISIBLE
         claimButton.isEnabled = true
         claimButton.alpha = 1f
-        claimButton.text = if (status.nextDay == 1) {
+        claimButton.text = if (status.nextDay == 7) {
             "OPEN RUSH CUBE"
         } else {
             "CLAIM REWARD"
@@ -387,6 +395,12 @@ class MainMenuActivity : BaseActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             setGravity(Gravity.CENTER)
+        }
+
+        // Introduce the Rush Cube once, the first time the daily dialog appears.
+        if (!app.prefs.getBoolean("rush_cube_intro_seen", false)) {
+            app.prefs.putBoolean("rush_cube_intro_seen", true)
+            content.postDelayed({ showRushCubeIntroDialog() }, 600L)
         }
 
         // Dialog entrance animation.
@@ -417,19 +431,18 @@ class MainMenuActivity : BaseActivity() {
                 return@setOnClickListener
             }
 
-            // Refresh the wallet after the reward has been credited.
-            coinsLabel.text = NumberFormat.getNumberInstance(Locale.US)
-                .format(app.playerData.coins)
-            rushRubiesLabel.text = NumberFormat.getNumberInstance(Locale.US)
-                .format(app.playerData.rushRubies)
-
-            // Day 1 is identified by the Rush Cube result, not by a fake Day 7 value.
+            // Rush Cube: wallet refreshes after the reveal (no spoilers).
             if (reward.isRushCubeReward) {
                 dialog.dismiss()
                 dailyBonusDialog = null
                 showRushCubeSpinDialog(reward)
                 return@setOnClickListener
             }
+
+            coinsLabel.text = NumberFormat.getNumberInstance(Locale.US)
+                .format(app.playerData.coins)
+            rushRubiesLabel.text = NumberFormat.getNumberInstance(Locale.US)
+                .format(app.playerData.rushRubies)
 
             val currentCard = dayCards[reward.day - 1]
             val rewardIcon = currentCard.findViewById<ImageView>(R.id.ivDayReward)
@@ -570,10 +583,16 @@ class MainMenuActivity : BaseActivity() {
 
         val title = content.findViewById<TextView>(R.id.tvRushCubeTitle)
         val subtitle = content.findViewById<TextView>(R.id.tvRushCubeSubtitle)
-        val scroll = content.findViewById<HorizontalScrollView>(R.id.hsvRushCubeReel)
-        val track = content.findViewById<LinearLayout>(R.id.llRushCubeReel)
+        val scroll = content.findViewById<HorizontalScrollView>(
+            R.id.hsvRushCubeReel
+        )
+        val track = content.findViewById<LinearLayout>(
+            R.id.llRushCubeReel
+        )
         val result = content.findViewById<TextView>(R.id.tvRushCubeResult)
-        val collect = content.findViewById<TextView>(R.id.btnRushCubeCollect)
+        val collect = content.findViewById<TextView>(
+            R.id.btnRushCubeCollect
+        )
 
         title.text = "RUSH CUBE"
         subtitle.text = "ONE SPIN. ONE REWARD. GOOD LUCK."
@@ -593,9 +612,18 @@ class MainMenuActivity : BaseActivity() {
             "NEXORA"
         )
 
+        // Actual uploaded game illustrations.
         val icons = listOf(
-            "🪙", "💎", "🪙", "💎", "🪙",
-            "💎", "🪙", "🪙", "🪙", "🛼"
+            R.drawable.bubble_coin1,
+            R.drawable.bubble_ruby1,
+            R.drawable.bubble_coin3,
+            R.drawable.bubble_ruby2,
+            R.drawable.bubble_coin2,
+            R.drawable.bubble_ruby3,
+            R.drawable.bubble_coin4,
+            R.drawable.bubble_coin1,
+            R.drawable.bubble_coin2,
+            R.drawable.bubble_skate_redline
         )
 
         val slotWidth = dp(112)
@@ -603,16 +631,24 @@ class MainMenuActivity : BaseActivity() {
         val margin = dp(5)
 
         fun makeSlot(index: Int): View {
+            val isMythic = index == 9
+
             val slot = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(5), dp(8), dp(5), dp(8))
+
+                setPadding(
+                    dp(5),
+                    dp(4),
+                    dp(5),
+                    dp(4)
+                )
 
                 background = GradientDrawable().apply {
                     cornerRadius = dp(12).toFloat()
 
                     setColor(
-                        if (index == 9) {
+                        if (isMythic) {
                             Color.rgb(48, 12, 20)
                         } else {
                             Color.rgb(24, 34, 51)
@@ -620,8 +656,8 @@ class MainMenuActivity : BaseActivity() {
                     )
 
                     setStroke(
-                        dp(if (index == 9) 2 else 1),
-                        if (index == 9) {
+                        dp(if (isMythic) 2 else 1),
+                        if (isMythic) {
                             Color.rgb(255, 55, 75)
                         } else {
                             Color.rgb(77, 96, 121)
@@ -633,14 +669,24 @@ class MainMenuActivity : BaseActivity() {
                     slotWidth,
                     cardHeight
                 ).apply {
-                    setMargins(margin, dp(4), margin, dp(4))
+                    setMargins(
+                        margin,
+                        dp(4),
+                        margin,
+                        dp(4)
+                    )
                 }
             }
 
-            val icon = TextView(this).apply {
-                text = icons[index]
-                textSize = if (index == 9) 30f else 26f
-                gravity = Gravity.CENTER
+            val icon = ImageView(this).apply {
+                setImageResource(icons[index])
+
+                scaleType = ImageView.ScaleType.FIT_CENTER
+
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(70),
+                    dp(70)
+                )
             }
 
             val label = TextView(this).apply {
@@ -648,27 +694,37 @@ class MainMenuActivity : BaseActivity() {
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
+                maxLines = 1
 
                 setTextColor(
-                    if (index == 9) {
+                    if (isMythic) {
                         Color.rgb(255, 95, 110)
                     } else {
                         Color.WHITE
                     }
                 )
 
-                setPadding(0, dp(5), 0, 0)
+                setPadding(
+                    0,
+                    dp(2),
+                    0,
+                    0
+                )
             }
 
             slot.addView(icon)
             slot.addView(label)
+
             return slot
         }
 
-        // Two passes: one complete spin, then the selected reward.
+        // Prepare two passes of the reward reel.
+        // The second pass contains the actual winning reward.
+        val reelSlots = mutableListOf<View>()
+
         repeat(2) {
             labels.indices.forEach { index ->
-                track.addView(makeSlot(index))
+                reelSlots.add(makeSlot(index))
             }
         }
 
@@ -685,10 +741,12 @@ class MainMenuActivity : BaseActivity() {
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setDimAmount(0.86f)
+
             setLayout(
                 dialogWidth,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+
             setGravity(Gravity.CENTER)
         }
 
@@ -703,88 +761,189 @@ class MainMenuActivity : BaseActivity() {
             .setDuration(260L)
             .start()
 
-        scroll.post {
-            // The selected item is in the second pass.
-            val targetIndex = 10 + reward.cubeSlot.coerceIn(0, 9)
-            val targetView = track.getChildAt(targetIndex)
-                ?: return@post
+        // Wait until the scroll container has its actual measured width.
+        scroll.post scrollReady@{
 
-            val targetX = (
-                    targetView.left - (scroll.width - targetView.width) / 2
+            if (!dialog.isShowing || isFinishing || isDestroyed) {
+                return@scrollReady
+            }
+
+            track.removeAllViews()
+
+            /*
+             * IMPORTANT:
+             * Add equal empty spaces at both ends.
+             *
+             * This allows even the first and last reward cards
+             * to reach the exact centre of the viewport.
+             */
+            val edgeSpace = (
+                    (scroll.width - (slotWidth + 2 * margin)) / 2
                     ).coerceAtLeast(0)
 
-            scroll.scrollTo(0, 0)
-
-            ValueAnimator.ofInt(0, targetX).apply {
-                duration = 5600L
-                interpolator =
-                    android.view.animation.DecelerateInterpolator(2.5f)
-
-                addUpdateListener { animator ->
-                    scroll.scrollTo(
-                        animator.animatedValue as Int,
-                        0
+            fun addEdgeSpacer() {
+                track.addView(
+                    View(this),
+                    LinearLayout.LayoutParams(
+                        edgeSpace,
+                        1
                     )
-                }
+                )
+            }
 
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        targetView.animate()
-                            .scaleX(1.13f)
-                            .scaleY(1.13f)
-                            .setDuration(220L)
-                            .withEndAction {
-                                when {
-                                    reward.skateId == "skate_nexora" -> {
-                                        result.text = "MYTHIC UNLOCKED: NEXORA"
-                                        result.setTextColor(Color.rgb(255, 75, 95))
-                                        collect.text = "CLAIM MYTHIC SKATE"
-                                    }
+            addEdgeSpacer()
 
-                                    reward.coins > 0 -> {
-                                        result.text = "+${NumberFormat.getNumberInstance(Locale.US).format(reward.coins)} COINS!"
-                                        result.setTextColor(Color.rgb(255, 211, 75))
-                                        collect.text = "COLLECT REWARD"
-                                    }
+            reelSlots.forEach { slot ->
+                track.addView(slot)
+            }
 
-                                    reward.rubies > 0 -> {
-                                        result.text = "+${reward.rubies} RUSH RUBIES!"
-                                        result.setTextColor(Color.rgb(90, 220, 255))
-                                        collect.text = "COLLECT REWARD"
-                                    }
+            addEdgeSpacer()
 
-                                    else -> {
-                                        result.text = "REWARD COLLECTED"
-                                        collect.text = "CONTINUE"
-                                    }
-                                }
+            track.post trackReady@{
 
-                                collect.visibility = View.VISIBLE
-                                collect.alpha = 0f
-                                collect.animate()
-                                    .alpha(1f)
-                                    .setDuration(250L)
-                                    .start()
-                            }
-                            .start()
+                if (!dialog.isShowing) return@trackReady
+
+                val targetIndex =
+                    10 + reward.cubeSlot.coerceIn(0, 9)
+
+                // +1 because the first child is the leading spacer.
+                val targetView = track.getChildAt(
+                    targetIndex + 1
+                ) ?: return@trackReady
+
+                scroll.scrollTo(0, 0)
+
+                /*
+                 * Calculate the actual centre of the selected card
+                 * relative to the complete reel.
+                 */
+                val targetCenterX =
+                    targetView.left + targetView.width / 2
+
+                val viewportCenterX = scroll.width / 2
+
+                val maxScrollX = (
+                        track.width - scroll.width
+                        ).coerceAtLeast(0)
+
+                val targetX = (
+                        targetCenterX - viewportCenterX
+                        ).coerceIn(0, maxScrollX)
+
+                android.util.Log.d(
+                    "RUSH_DEBUG",
+                    "Winning slot: ${reward.cubeSlot}, targetX: $targetX"
+                )
+
+                ValueAnimator.ofInt(0, targetX).apply {
+
+                    duration = 5600L
+
+                    interpolator =
+                        android.view.animation.DecelerateInterpolator(2.5f)
+
+                    addUpdateListener { animator ->
+
+                        scroll.scrollTo(
+                            animator.animatedValue as Int,
+                            0
+                        )
                     }
-                })
 
-                start()
+                    addListener(object : AnimatorListenerAdapter() {
+
+                        override fun onAnimationEnd(animation: Animator) {
+
+                            if (!dialog.isShowing) return
+
+                            // Lock the reel to the exact calculated position.
+                            scroll.scrollTo(targetX, 0)
+
+                            targetView.animate()
+                                .scaleX(1.13f)
+                                .scaleY(1.13f)
+                                .setDuration(220L)
+                                .withEndAction {
+
+                                    if (!dialog.isShowing) return@withEndAction
+
+                                    when {
+
+                                        reward.skateId == "skate_nexora" -> {
+                                            result.text =
+                                                "MYTHIC UNLOCKED: NEXORA"
+
+                                            result.setTextColor(
+                                                Color.rgb(255, 75, 95)
+                                            )
+
+                                            collect.text = "CLAIM MYTHIC SKATE"
+                                        }
+
+                                        reward.coins > 0 -> {
+                                            result.text =
+                                                "+${NumberFormat.getNumberInstance(Locale.US).format(reward.coins)} COINS!"
+
+                                            result.setTextColor(
+                                                Color.rgb(255, 211, 75)
+                                            )
+
+                                            collect.text = "COLLECT REWARD"
+                                        }
+
+                                        reward.rubies > 0 -> {
+                                            result.text =
+                                                "+${reward.rubies} RUSH RUBIES!"
+
+                                            result.setTextColor(
+                                                Color.rgb(90, 220, 255)
+                                            )
+
+                                            collect.text = "COLLECT REWARD"
+                                        }
+
+                                        else -> {
+                                            result.text = "REWARD COLLECTED"
+                                            collect.text = "CONTINUE"
+                                        }
+                                    }
+
+                                    collect.visibility = View.VISIBLE
+                                    collect.alpha = 0f
+
+                                    collect.animate()
+                                        .alpha(1f)
+                                        .setDuration(250L)
+                                        .start()
+                                }
+                                .start()
+                        }
+                    })
+
+                    start()
+                }
             }
         }
 
         collect.setOnClickListener {
+
+            if (!collect.isEnabled) return@setOnClickListener
+
+            collect.isEnabled = false
+
             // Unlock the exclusive skate after its reveal.
             if (reward.skateId != null) {
                 InventoryData(app.prefs).unlock(reward.skateId)
             }
 
-            // Refresh the wallet in case the Rush Cube paid coins or rubies.
-            coinsLabel.text = NumberFormat.getNumberInstance(Locale.US)
-                .format(app.playerData.coins)
-            rushRubiesLabel.text = NumberFormat.getNumberInstance(Locale.US)
-                .format(app.playerData.rushRubies)
+            // Refresh wallet values.
+            coinsLabel.text =
+                NumberFormat.getNumberInstance(Locale.US)
+                    .format(app.playerData.coins)
+
+            rushRubiesLabel.text =
+                NumberFormat.getNumberInstance(Locale.US)
+                    .format(app.playerData.rushRubies)
 
             dialog.dismiss()
             dailyBonusDialog = null
@@ -794,6 +953,133 @@ class MainMenuActivity : BaseActivity() {
                 getDailyBonusNotification(reward),
                 RollerRushNotification.Type.SUCCESS
             )
+        }
+    }
+
+    private fun prizeIconRes(type: CubePrizeType): Int = when (type) {
+        CubePrizeType.COINS -> R.drawable.rush_coin
+        CubePrizeType.RUBIES -> R.drawable.rush_ruby
+        CubePrizeType.SKATE -> R.drawable.skate_mystic_redline
+    }
+
+    private fun showRushCubeIntroDialog() {
+        if (isFinishing || isDestroyed) return
+
+        val dialog = Dialog(this)
+        val font = ResourcesCompat.getFont(this, R.font.new_font)
+
+        fun text(t: String, size: Float, color: Int, gravity: Int = Gravity.CENTER) =
+            TextView(this).apply {
+                text = t
+                textSize = size
+                typeface = font ?: Typeface.DEFAULT_BOLD
+                setTextColor(color)
+                this.gravity = gravity
+            }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundResource(R.drawable.bg_daily_bonus_dialog)
+        }
+
+        root.addView(ImageView(this).apply {
+            setImageResource(R.drawable.rush_cube)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
+        })
+        root.addView(text("WHAT'S IN THE RUSH CUBE?", 18f, Color.rgb(255, 70, 91)))
+        root.addView(
+            text(
+                "Reach Day 7 of your daily streak to open it.\nOne spin = one random reward!",
+                11f, Color.WHITE
+            ).apply { setPadding(0, dp(4), 0, dp(8)) }
+        )
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Rarest first.
+        RUSH_CUBE_PRIZES.sortedBy { it.chance }.forEach { prize ->
+            val rare = prize.type == CubePrizeType.SKATE
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(if (rare) Color.rgb(48, 12, 20) else Color.rgb(24, 34, 51))
+                    setStroke(
+                        dp(if (rare) 2 else 1),
+                        if (rare) Color.rgb(255, 55, 75) else Color.rgb(77, 96, 121)
+                    )
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, dp(3), 0, dp(3)) }
+            }
+
+            row.addView(ImageView(this).apply {
+                setImageResource(prizeIconRes(prize.type))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+            })
+
+            row.addView(
+                text(
+                    if (rare) "MYTHIC SKATE: ${prize.label}" else prize.label,
+                    12f,
+                    if (rare) Color.rgb(255, 95, 110) else Color.WHITE,
+                    Gravity.START or Gravity.CENTER_VERTICAL
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        .apply { marginStart = dp(10) }
+                }
+            )
+
+            row.addView(
+                text(
+                    "${prize.chance}%", 12f,
+                    if (rare) Color.rgb(255, 95, 110) else Color.rgb(255, 211, 75),
+                    Gravity.END or Gravity.CENTER_VERTICAL
+                )
+            )
+            list.addView(row)
+        }
+
+        root.addView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(list)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.45f).toInt()
+            )
+        })
+
+        root.addView(
+            text("GOT IT!", 15f, Color.rgb(32, 42, 59)).apply {
+                setBackgroundResource(R.drawable.bg_daily_bonus_claim_button)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss() }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                ).apply { topMargin = dp(10) }
+            }
+        )
+
+        dialog.setContentView(root)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.85f)
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.9f).toInt(),
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setGravity(Gravity.CENTER)
         }
     }
 

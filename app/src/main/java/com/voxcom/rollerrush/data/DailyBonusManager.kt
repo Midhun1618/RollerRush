@@ -24,6 +24,24 @@ data class DailyBonusClaimResult(
         get() = cubeSlot in 0..9
 }
 
+enum class CubePrizeType { COINS, RUBIES, SKATE }
+
+/** Single source of truth for the Rush Cube: index == cubeSlot, chance in %. */
+data class RushCubePrize(val label: String, val type: CubePrizeType, val chance: Int)
+
+val RUSH_CUBE_PRIZES = listOf(
+    RushCubePrize("10 COINS", CubePrizeType.COINS, 25),
+    RushCubePrize("5 RUBIES", CubePrizeType.RUBIES, 7),
+    RushCubePrize("100 COINS", CubePrizeType.COINS, 17),
+    RushCubePrize("10 RUBIES", CubePrizeType.RUBIES, 5),
+    RushCubePrize("1,000 COINS", CubePrizeType.COINS, 8),
+    RushCubePrize("15 RUBIES", CubePrizeType.RUBIES, 3),
+    RushCubePrize("10,000 COINS", CubePrizeType.COINS, 2),
+    RushCubePrize("50 COINS", CubePrizeType.COINS, 20),
+    RushCubePrize("500 COINS", CubePrizeType.COINS, 12),
+    RushCubePrize("NEXORA", CubePrizeType.SKATE, 1)
+)
+
 class DailyBonusManager(
     private val prefs: GamePreferences,
     private val playerData: PlayerData
@@ -71,14 +89,14 @@ class DailyBonusManager(
 
         val day = status.nextDay
 
-        // Day 1 is always the Rush Cube. Days 2-7 award coins.
+        // Days 1-6 award coins. Day 7 is the Rush Cube.
         val reward = when (day) {
-            1 -> rollRushCube(day)
-            in 2..7 -> DailyBonusClaimResult(
+            in 1..6 -> DailyBonusClaimResult(
                 day = day,
-                coins = DAILY_COINS[day - 2],
+                coins = DAILY_COINS[day - 1],
                 rubies = 0
             )
+            7 -> rollRushCube(day)
             else -> return null
         }
 
@@ -89,6 +107,9 @@ class DailyBonusManager(
         if (reward.rubies > 0) {
             playerData.addRushRubies(reward.rubies)
         }
+
+        // Unlock the skate immediately so a closed app can't lose the prize.
+        reward.skateId?.let { InventoryData(prefs).unlock(it) }
 
         // Save the actual streak day, not the prize type returned by the cube.
         prefs.putString(KEY_LAST_CLAIM_DATE, dateKey(now))
@@ -192,7 +213,7 @@ class DailyBonusManager(
         const val KEY_LAST_CLAIM_DATE = "daily_bonus_last_claim_date"
         const val KEY_LAST_CLAIM_DAY = "daily_bonus_last_claim_day"
 
-        // Six coin rewards for Days 2 through 7.
+        // Coin rewards for Days 1 through 6 (Day 7 = Rush Cube).
         val DAILY_COINS = intArrayOf(50, 100, 150, 200, 250, 300)
     }
 }
