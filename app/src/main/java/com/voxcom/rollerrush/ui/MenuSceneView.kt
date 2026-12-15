@@ -17,9 +17,7 @@ import com.voxcom.rollerrush.player.Player
 import com.voxcom.rollerrush.player.PlayerAnimator
 import com.voxcom.rollerrush.player.PlayerSprites
 import com.voxcom.rollerrush.utils.Constants
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -46,7 +44,7 @@ class MenuSceneView @JvmOverloads constructor(
         BitmapFactory.decodeResource(resources, R.drawable.far_bg)
 
     private val midBitmap: Bitmap? =
-        BitmapFactory.decodeResource(resources, R.drawable.mid_bg)
+        BitmapFactory.decodeResource(resources, R.drawable.mid_bg1)
 
     private val groundBitmap: Bitmap? =
         BitmapFactory.decodeResource(resources, R.drawable.ground_bg)

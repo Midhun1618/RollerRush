@@ -14,6 +14,9 @@ import com.voxcom.rollerrush.R
 import com.voxcom.rollerrush.data.MissionSystem
 import android.graphics.Color
 import android.view.Gravity
+import android.util.TypedValue
+import android.view.animation.DecelerateInterpolator
+import androidx.core.widget.TextViewCompat
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -27,6 +30,7 @@ import com.voxcom.rollerrush.data.DailyBonusManager
 import android.view.animation.OvershootInterpolator
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import com.voxcom.rollerrush.data.CubePrizeType
 import com.voxcom.rollerrush.data.RUSH_CUBE_PRIZES
@@ -62,6 +66,7 @@ class MainMenuActivity : BaseActivity() {
     private lateinit var dailyBonusManager: DailyBonusManager
     private var dailyBonusCheckStarted = false
     private var dailyBonusDialog: Dialog? = null
+    private var rushCubeIntroDialog: Dialog? = null
 
     private var leaderboardExpanded = false
     private var leaderboardAnimation: AnimatorSet? = null
@@ -237,6 +242,9 @@ class MainMenuActivity : BaseActivity() {
         rushTitle.animate().cancel()
         playButton.animate().cancel()
         leaderboardAnimation?.cancel()
+
+        rushCubeIntroDialog?.dismiss()
+        rushCubeIntroDialog = null
 
         super.onDestroy()
     }
@@ -962,126 +970,386 @@ class MainMenuActivity : BaseActivity() {
         CubePrizeType.SKATE -> R.drawable.skate_mystic_redline
     }
 
+
+
+    // ============================================================
+// Redesigned Rush Cube intro dialog - drop-in for MainMenuActivity
+//
+// 1) Add these imports:
+//      import android.util.TypedValue
+//      import android.view.animation.DecelerateInterpolator
+//      import androidx.core.widget.TextViewCompat
+//
+// 2) Add this field next to `dailyBonusDialog`:
+//      private var rushCubeIntroDialog: Dialog? = null
+//
+// 3) In onDestroy(), before super.onDestroy():
+//      rushCubeIntroDialog?.dismiss()
+//      rushCubeIntroDialog = null
+//
+// 4) DELETE the old showRushCubeIntroDialog() and paste everything
+//    below (data class + 3 functions) into the class instead.
+// ============================================================
+
+    private data class IntroPrize(
+        val iconRes: Int,
+        val amount: String,
+        val unit: String,
+        val accent: Int
+    )
+
     private fun showRushCubeIntroDialog() {
         if (isFinishing || isDestroyed) return
 
+        // Never stack two intro dialogs.
+        if (rushCubeIntroDialog?.isShowing == true) return
+
         val dialog = Dialog(this)
+        rushCubeIntroDialog = dialog
+
         val font = ResourcesCompat.getFont(this, R.font.new_font)
+            ?: Typeface.DEFAULT_BOLD
 
-        fun text(t: String, size: Float, color: Int, gravity: Int = Gravity.CENTER) =
-            TextView(this).apply {
-                text = t
-                textSize = size
-                typeface = font ?: Typeface.DEFAULT_BOLD
-                setTextColor(color)
-                this.gravity = gravity
-            }
+        val metrics = resources.displayMetrics
+        val isLandscape = metrics.widthPixels > metrics.heightPixels
 
+        // Landscape: wide dialog, 5 columns, Mythic is the 10th grid card.
+        // Portrait: 3 columns, Mythic gets its own hero row on top.
+        val columns = if (isLandscape) 5 else 3
+        val dialogWidth = (metrics.widthPixels * if (isLandscape) 0.80f else 0.92f)
+            .toInt()
+            .coerceAtMost(dp(640))
+        val dialogMaxHeight = (metrics.heightPixels * 0.92f).toInt()
+
+        val gold = Color.rgb(255, 205, 75)
+        val cyan = Color.rgb(90, 220, 255)
+        val pink = Color.rgb(255, 85, 105)
+
+        // Same icons as the spin reel, so the preview matches what you win.
+        val coinPrizes = listOf(
+            IntroPrize(R.drawable.bubble_coin1, "10", "COINS", gold),
+            IntroPrize(R.drawable.bubble_coin1, "50", "COINS", gold),
+            IntroPrize(R.drawable.bubble_coin3, "100", "COINS", gold),
+            IntroPrize(R.drawable.bubble_coin2, "500", "COINS", gold),
+            IntroPrize(R.drawable.bubble_coin2, "1,000", "COINS", gold),
+            IntroPrize(R.drawable.bubble_coin4, "10,000", "COINS", gold)
+        )
+        val rubyPrizes = listOf(
+            IntroPrize(R.drawable.bubble_ruby1, "5", "RUBIES", cyan),
+            IntroPrize(R.drawable.bubble_ruby2, "10", "RUBIES", cyan),
+            IntroPrize(R.drawable.bubble_ruby3, "15", "RUBIES", cyan)
+        )
+        val mythicPrize = IntroPrize(
+            R.drawable.bubble_skate_redline, "MYSTIC REDLINE", "MYTHIC SKATE", pink
+        )
+
+        val animatedViews = mutableListOf<View>()
+
+        // ---------------- ROOT ----------------
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(16), dp(14), dp(16), dp(16))
             setBackgroundResource(R.drawable.bg_daily_bonus_dialog)
         }
 
-        root.addView(ImageView(this).apply {
+        // ---------------- HEADER ----------------
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val headerCube = ImageView(this).apply {
             setImageResource(R.drawable.rush_cube)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(72), dp(72))
-        })
-        root.addView(text("WHAT'S IN THE RUSH CUBE?", 18f, Color.rgb(255, 70, 91)))
-        root.addView(
-            text(
-                "Reach Day 7 of your daily streak to open it.\nOne spin = one random reward!",
-                11f, Color.WHITE
-            ).apply { setPadding(0, dp(4), 0, dp(8)) }
-        )
-
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        // Rarest first.
-        RUSH_CUBE_PRIZES.sortedBy { it.chance }.forEach { prize ->
-            val rare = prize.type == CubePrizeType.SKATE
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(10).toFloat()
-                    setColor(if (rare) Color.rgb(48, 12, 20) else Color.rgb(24, 34, 51))
-                    setStroke(
-                        dp(if (rare) 2 else 1),
-                        if (rare) Color.rgb(255, 55, 75) else Color.rgb(77, 96, 121)
-                    )
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, dp(3), 0, dp(3)) }
-            }
-
-            row.addView(ImageView(this).apply {
-                setImageResource(prizeIconRes(prize.type))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
-            })
-
-            row.addView(
-                text(
-                    if (rare) "MYTHIC SKATE: ${prize.label}" else prize.label,
-                    12f,
-                    if (rare) Color.rgb(255, 95, 110) else Color.WHITE,
-                    Gravity.START or Gravity.CENTER_VERTICAL
-                ).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        .apply { marginStart = dp(10) }
-                }
-            )
-
-            row.addView(
-                text(
-                    "${prize.chance}%", 12f,
-                    if (rare) Color.rgb(255, 95, 110) else Color.rgb(255, 211, 75),
-                    Gravity.END or Gravity.CENTER_VERTICAL
-                )
-            )
-            list.addView(row)
+            layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
         }
 
-        root.addView(ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(list)
+        val headerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                (resources.displayMetrics.heightPixels * 0.45f).toInt()
-            )
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginStart = dp(12) }
+        }
+
+        headerText.addView(TextView(this).apply {
+            text = "WHAT'S IN THE RUSH CUBE?"
+            textSize = 16f
+            typeface = font
+            setTextColor(pink)
+            maxLines = 2
+        })
+        headerText.addView(TextView(this).apply {
+            text = "10 possible rewards. One lucky spin."
+            textSize = 11f
+            typeface = font
+            setTextColor(Color.rgb(200, 216, 237))
+            setPadding(0, dp(2), 0, 0)
         })
 
-        root.addView(
-            text("GOT IT!", 15f, Color.rgb(32, 42, 59)).apply {
-                setBackgroundResource(R.drawable.bg_daily_bonus_claim_button)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { dialog.dismiss() }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-                ).apply { topMargin = dp(10) }
-            }
-        )
+        header.addView(headerCube)
+        header.addView(headerText)
+        root.addView(header)
 
-        dialog.setContentView(root)
-        dialog.setCanceledOnTouchOutside(true)
-        dialog.show()
-        dialog.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setDimAmount(0.85f)
-            setLayout(
-                (resources.displayMetrics.widthPixels * 0.9f).toInt(),
+        root.addView(TextView(this).apply {
+            text = "Reach Day 7 of your daily streak to unlock it!"
+            textSize = 10f
+            typeface = font
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(183, 202, 225))
+            setPadding(0, dp(8), 0, dp(8))
+        })
+
+        // ---------------- BODY (scrolls if the screen is too short) ----------------
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            addView(body)
+        }
+
+        // Portrait only: Mythic hero row on top.
+        if (!isLandscape) {
+            val hero = buildIntroMythicHero(mythicPrize, font)
+            body.addView(hero)
+            animatedViews.add(hero)
+        }
+
+        val cards = mutableListOf<View>()
+        (coinPrizes + rubyPrizes).forEach {
+            cards.add(buildIntroPrizeCard(it, font, mythic = false))
+        }
+        if (isLandscape) {
+            cards.add(buildIntroPrizeCard(mythicPrize, font, mythic = true))
+        }
+        animatedViews.addAll(cards)
+
+        cards.chunked(columns).forEach { rowCards ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+
+            rowCards.forEach { row.addView(it) }
+
+            // Invisible fillers keep the last row aligned to the grid.
+            repeat(columns - rowCards.size) {
+                val filler = View(this)
+                filler.layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply {
+                    setMargins(dp(3), 0, dp(3), 0)
+                }
+                row.addView(filler)
+            }
+
+            body.addView(row)
+        }
+
+        root.addView(scroll)
+
+        // ---------------- BUTTON (always visible, outside the scroll area) ----------------
+        val gotIt = TextView(this).apply {
+            text = "GOT IT!"
+            textSize = 15f
+            typeface = font
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(32, 42, 59))
+            isClickable = true
+            isFocusable = true
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(255, 235, 151), Color.rgb(255, 190, 55))
+            ).apply { cornerRadius = dp(16).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+            ).apply { topMargin = dp(12) }
+            setOnClickListener { dialog.dismiss() }
+        }
+        root.addView(gotIt)
+
+        // ---------------- DIALOG ----------------
+        dialog.setContentView(root)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+
+        // Start hidden so the first frame doesn't flash the finished layout.
+        animatedViews.forEach {
+            it.alpha = 0f
+            it.scaleX = 0.85f
+            it.scaleY = 0.85f
+        }
+
+        val cubeFloat = ObjectAnimator.ofFloat(
+            headerCube, View.TRANSLATION_Y, 0f, -dp(3).toFloat()
+        ).apply {
+            duration = 1100L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+        }
+
+        // One dismiss listener only (a second one would silently replace the first).
+        dialog.setOnDismissListener {
+            cubeFloat.cancel()
+            animatedViews.forEach { it.animate().cancel() }
+            if (rushCubeIntroDialog === dialog) rushCubeIntroDialog = null
+        }
+
+        dialog.show()
+
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(0.86f)
             setGravity(Gravity.CENTER)
+            setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        // Safety net: if content is still taller than the screen, pin the height
+        // so the ScrollView takes the slack and the button stays on screen.
+        root.post {
+            if (dialog.isShowing && root.height > dialogMaxHeight) {
+                dialog.window?.setLayout(dialogWidth, dialogMaxHeight)
+            }
+        }
+
+        cubeFloat.start()
+
+        // Staggered entrance.
+        animatedViews.forEachIndexed { index, view ->
+            view.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setStartDelay(60L + index * 35L)
+                .setDuration(240L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
         }
     }
+
+    /** Standard reward card: icon, amount, unit. Fills one grid column. */
+    private fun buildIntroPrizeCard(
+        prize: IntroPrize,
+        font: Typeface,
+        mythic: Boolean
+    ): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.gravity = Gravity.CENTER
+        card.setPadding(dp(4), dp(6), dp(4), dp(6))
+        card.background = GradientDrawable().apply {
+            cornerRadius = dp(14).toFloat()
+            setColor(if (mythic) Color.rgb(48, 12, 20) else Color.rgb(24, 34, 51))
+            setStroke(
+                dp(if (mythic) 2 else 1),
+                if (mythic) Color.rgb(255, 55, 75) else Color.rgb(61, 80, 106)
+            )
+        }
+        card.layoutParams = LinearLayout.LayoutParams(0, dp(92), 1f).apply {
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        }
+
+        val icon = ImageView(this)
+        icon.setImageResource(prize.iconRes)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.contentDescription = "${prize.amount} ${prize.unit}"
+        icon.layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
+
+        // Auto-sizing text means "10,000" or "NEXORA" can never be clipped.
+        val amount = TextView(this)
+        amount.text = prize.amount
+        amount.typeface = font
+        amount.gravity = Gravity.CENTER
+        amount.maxLines = 1
+        amount.setTextColor(prize.accent)
+        amount.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(20)
+        ).apply { topMargin = dp(2) }
+        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+            amount, 9, 15, 1, TypedValue.COMPLEX_UNIT_SP
+        )
+
+        val unit = TextView(this)
+        unit.text = prize.unit
+        unit.textSize = 8f
+        unit.typeface = font
+        unit.gravity = Gravity.CENTER
+        unit.maxLines = 1
+        unit.setTextColor(Color.rgb(170, 186, 208))
+        unit.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        card.addView(icon)
+        card.addView(amount)
+        card.addView(unit)
+        return card
+    }
+
+    /** Full-width highlighted row for the Mythic prize (portrait layout). */
+    private fun buildIntroMythicHero(prize: IntroPrize, font: Typeface): View {
+        val hero = LinearLayout(this)
+        hero.orientation = LinearLayout.HORIZONTAL
+        hero.gravity = Gravity.CENTER_VERTICAL
+        hero.setPadding(dp(12), dp(8), dp(12), dp(8))
+        hero.background = GradientDrawable().apply {
+            cornerRadius = dp(16).toFloat()
+            setColor(Color.rgb(48, 12, 20))
+            setStroke(dp(2), Color.rgb(255, 55, 75))
+        }
+        hero.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(dp(3), dp(3), dp(3), dp(6)) }
+
+        val icon = ImageView(this)
+        icon.setImageResource(prize.iconRes)
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+        icon.contentDescription = prize.amount
+        icon.layoutParams = LinearLayout.LayoutParams(dp(60), dp(60))
+
+        val texts = LinearLayout(this)
+        texts.orientation = LinearLayout.VERTICAL
+        texts.layoutParams = LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginStart = dp(12) }
+
+        val badge = TextView(this)
+        badge.text = "MYTHIC PRIZE"
+        badge.textSize = 9f
+        badge.typeface = font
+        badge.setTextColor(prize.accent)
+
+        val name = TextView(this)
+        name.text = prize.amount
+        name.textSize = 20f
+        name.typeface = font
+        name.maxLines = 1
+        name.setTextColor(Color.WHITE)
+
+        val sub = TextView(this)
+        sub.text = "An exclusive skate you can only win here."
+        sub.textSize = 10f
+        sub.typeface = font
+        sub.setTextColor(Color.rgb(200, 216, 237))
+
+        texts.addView(badge)
+        texts.addView(name)
+        texts.addView(sub)
+
+        hero.addView(icon)
+        hero.addView(texts)
+        return hero
+    }
+
+
 
     private fun getDailyBonusNotification(
         reward: DailyBonusClaimResult
@@ -1089,8 +1357,8 @@ class MainMenuActivity : BaseActivity() {
         val formatter = NumberFormat.getNumberInstance(Locale.US)
 
         return when {
-            reward.skateId == "skate_nexora" ->
-                "NEXORA unlocked! Check the Mythic shop category."
+            reward.skateId == "skate_mystic_redline" ->
+                "MYSTIC REDLINE unlocked! Check the Mythic shop category."
 
             reward.coins > 0 ->
                 "Claimed ${formatter.format(reward.coins)} coins from daily reward!"
