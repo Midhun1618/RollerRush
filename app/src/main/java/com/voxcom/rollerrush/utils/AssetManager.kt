@@ -37,6 +37,8 @@ class AssetManager(private val context: Context) {
         private set
     lateinit var farBackground: Bitmap
         private set
+    lateinit var foregroundBackground: Bitmap
+        private set
     lateinit var midBackground: Bitmap
         private set
     lateinit var groundTile: Bitmap
@@ -350,6 +352,14 @@ class AssetManager(private val context: Context) {
             140 * 2
         ) { c, w, h ->
             drawBuildings(c, w, h)
+        }
+        foregroundBackground = make(
+            "background/foreground_bg.webp",
+            TILE_W * 2,
+            100 * 2
+        ) { c, w, h ->
+            // Fallback if the image is missing.
+            drawHills(c, w, h)
         }
         // ------------------------------------------------------------
 // PIGEON ANIMATIONS

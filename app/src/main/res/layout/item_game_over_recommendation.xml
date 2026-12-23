@@ -38,8 +38,8 @@
 
             <ImageView
                 android:id="@+id/recommendationSkateImage"
-                android:layout_width="120dp"
-                android:layout_height="120dp"
+                android:layout_width="130dp"
+                android:layout_height="130dp"
                 android:layout_gravity="center"
                 android:contentDescription="Recommended skate"
                 android:scaleType="fitCenter" />
@@ -80,6 +80,8 @@
             android:rotation="-4"
             android:text="1,200 COINS"
             android:textColor="#FFD34B"
+            android:shadowColor="#001152"
+            android:shadowRadius="8"
             android:fontFamily="@font/count_font"
             android:textSize="16sp"
             android:textStyle="bold"
@@ -100,6 +102,8 @@
             android:rotation="6"
             android:text="SPEED +10%"
             android:textColor="#69DCFF"
+            android:shadowColor="#5D050B"
+            android:shadowRadius="8"
             android:textSize="11sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="@+id/recommendationArtworkFrame"

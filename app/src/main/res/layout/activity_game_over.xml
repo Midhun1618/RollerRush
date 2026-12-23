@@ -164,7 +164,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="7dp"
-                android:fontFamily="@font/new_font"
+                android:fontFamily="@font/count_font"
                 android:gravity="center"
                 android:shadowColor="#FFFFB52E"
                 android:shadowRadius="8"

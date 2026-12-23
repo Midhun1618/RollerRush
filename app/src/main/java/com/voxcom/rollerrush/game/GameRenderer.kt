@@ -408,6 +408,7 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
         drawTiled(canvas, assets.farBackground, AssetManager.TILE_W.toFloat(),
             Constants.GROUND_Y - 200f, 200f, scroll * 0.12f, left, right)
 
+        // MID BACKGROUND
         drawTiled(
             canvas,
             assets.midBackground,
@@ -419,7 +420,19 @@ class GameRenderer(private val assets: AssetManager, private val prefs: GamePref
             right
         )
 
-// NEW: decorative roadside layer, behind the road.
+// NEW FOREGROUND PARALLAX LAYER
+        drawTiled(
+            canvas,
+            assets.foregroundBackground,
+            AssetManager.TILE_W.toFloat(),
+            Constants.GROUND_Y - 100f,
+            100f,
+            scroll * 0.62f,
+            left,
+            right
+        )
+
+// ROADSIDE SCENERY
         drawRoadsideScenery(canvas, scroll, left, right)
 
         fill.color = Color.rgb(74, 78, 105)
